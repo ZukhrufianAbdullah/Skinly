@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
-import '../../../core/widgets/skinly_card.dart';
-import '../../../core/widgets/skinly_button.dart';
-import '../../../core/widgets/skinly_mascot.dart';
 import '../data/knowledge_repository.dart';
 import '../domain/article.dart';
+import 'skin_type_knowledge_data.dart';
 
 class KnowledgeScreen extends StatefulWidget {
   const KnowledgeScreen({super.key});
@@ -18,17 +16,8 @@ class KnowledgeScreen extends StatefulWidget {
 
 class _KnowledgeScreenState extends State<KnowledgeScreen> {
   final _repo = KnowledgeRepository();
-  List<Article> _articles = [];
+  final Map<SkinTypeKind, Article> _matchedArticles = {};
   bool _isLoading = true;
-  String? _error;
-  String? _selectedCategory;
-
-  final _categories = [
-    {'key': null, 'label': 'Semua'},
-    {'key': 'jenis_kulit', 'label': 'Jenis Kulit'},
-    {'key': 'masalah_kulit', 'label': 'Masalah Kulit'},
-    {'key': 'perawatan', 'label': 'Perawatan'},
-  ];
 
   @override
   void initState() {
@@ -37,221 +26,264 @@ class _KnowledgeScreenState extends State<KnowledgeScreen> {
   }
 
   Future<void> _loadArticles() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+    setState(() => _isLoading = true);
     try {
-      final list = await _repo.getArticles(category: _selectedCategory);
-      setState(() => _articles = list.items);
-    } catch (e) {
-      setState(() => _error = e.toString());
+      final list = await _repo.getArticles(category: 'jenis_kulit');
+      final mapped = <SkinTypeKind, Article>{};
+      for (final article in list.items) {
+        final cfg = matchConfigFromArticle(article);
+        if (cfg != null && !mapped.containsKey(cfg.kind)) {
+          mapped[cfg.kind] = article;
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _matchedArticles
+            ..clear()
+            ..addAll(mapped);
+        });
+      }
+    } catch (_) {
+      // Tetap tampilkan 4 kartu dengan data default bila backend belum terjangkau.
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _selectCategory(String? key) {
-    setState(() => _selectedCategory = key);
-    _loadArticles();
+  void _openDetail(SkinTypeKnowledgeConfig config) {
+    final article = _matchedArticles[config.kind];
+    final targetId = article?.id ?? config.key;
+    context.push('/knowledge/$targetId');
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.primaryBackground,
-      appBar: AppBar(
-        title: Text(
-          'Skin Knowledge',
-          style: AppTextStyles.h2.copyWith(color: AppColors.white, fontSize: 20),
-        ),
-        backgroundColor: AppColors.primaryDark,
-        elevation: 0,
-      ),
-      body: Column(
-        children: [
-          // Filter Chips Kategori
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            color: AppColors.white,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
-                children: _categories.map((cat) {
-                  final key = cat['key'];
-                  final label = cat['label'] as String;
-                  final isSelected = _selectedCategory == key;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: GestureDetector(
-                      onTap: () => _selectCategory(key),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isSelected ? AppColors.primaryDark : AppColors.primaryBackground,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isSelected ? AppColors.primaryDark : AppColors.primary.withOpacity(0.3),
-                          ),
-                        ),
-                        child: Text(
-                          label,
-                          style: AppTextStyles.caption.copyWith(
-                            color: isSelected ? Colors.white : AppColors.textTealDark,
-                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                            fontSize: 13,
-                          ),
+      backgroundColor: AppColors.white,
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: RefreshIndicator(
+              onRefresh: _loadArticles,
+              color: AppColors.primaryDark,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                padding: const EdgeInsets.fromLTRB(22, 24, 22, 120),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Kenali Jenis Kulit',
+                      style: AppTextStyles.headlineLarge.copyWith(
+                        color: AppColors.primaryDark,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    ).animate().fadeIn(duration: 300.ms).slideY(begin: -0.06, end: 0),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Pilih jenis kulit untuk melihat ciri, perawatan, dan rekomendasinya',
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.textDark,
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ).animate().fadeIn(delay: 60.ms, duration: 300.ms),
+                    const SizedBox(height: 20),
+                    if (_isLoading && _matchedArticles.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: LinearProgressIndicator(
+                          minHeight: 2.5,
+                          color: AppColors.primary,
+                          backgroundColor: AppColors.primaryBackground,
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
+                    for (var i = 0; i < kSkinTypeConfigs.length; i++)
+                      _SkinTypeKnowledgeCard(
+                        config: kSkinTypeConfigs[i],
+                        description: extractDescriptionForConfig(
+                          kSkinTypeConfigs[i],
+                          _matchedArticles[kSkinTypeConfigs[i].kind],
+                        ),
+                        onTap: () => _openDetail(kSkinTypeConfigs[i]),
+                      )
+                          .animate()
+                          .fadeIn(
+                            delay: Duration(milliseconds: 100 + i * 70),
+                            duration: 320.ms,
+                          )
+                          .slideY(begin: 0.06, end: 0),
+                  ],
+                ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
 
-          // Daftar Artikel
-          Expanded(child: _buildBody()),
+class _SkinTypeKnowledgeCard extends StatelessWidget {
+  final SkinTypeKnowledgeConfig config;
+  final String description;
+  final VoidCallback onTap;
+
+  const _SkinTypeKnowledgeCard({
+    required this.config,
+    required this.description,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(
+        color: config.cardColor,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: config.cardColor.withValues(alpha: 0.35),
+            blurRadius: 12,
+            offset: const Offset(0, 5),
+          ),
         ],
       ),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.primaryDark));
-    }
-
-    if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SkinlyMascot(width: 80, height: 80),
-              const SizedBox(height: 16),
-              Text('Gagal Memuat Artikel', style: AppTextStyles.h3.copyWith(color: AppColors.error)),
-              const SizedBox(height: 6),
-              Text(_error!, style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary), textAlign: TextAlign.center),
-              const SizedBox(height: 18),
-              SkinlyButton(text: 'Coba Lagi', onPressed: _loadArticles),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (_articles.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SkinlyMascot(width: 90, height: 90),
-              const SizedBox(height: 16),
-              Text(
-                'Belum Ada Artikel',
-                style: AppTextStyles.h2.copyWith(color: AppColors.textTealDark),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Artikel untuk kategori ini belum tersedia saat ini.',
-                style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: _loadArticles,
-      color: AppColors.primaryDark,
-      child: ListView.builder(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
-        itemCount: _articles.length,
-        itemBuilder: (ctx, index) {
-          final item = _articles[index];
-          return Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            child: SkinlyCard(
-              padding: const EdgeInsets.all(18),
-              borderRadius: 22,
-              onTap: () => context.push('/knowledge/${item.id}'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _FacetOverlayPainter(),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryBackground,
-                          borderRadius: BorderRadius.circular(10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              config.title,
+                              style: AppTextStyles.headlineMedium.copyWith(
+                                color: AppColors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                height: 1.15,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              description,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.bodySmall.copyWith(
+                                color: AppColors.white.withValues(alpha: 0.92),
+                                fontSize: 11,
+                                height: 1.35,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: kCtaPinkColor,
+                                borderRadius: BorderRadius.circular(20),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.12),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Text(
+                                'Lebih Lengkap',
+                                style: AppTextStyles.labelSmall.copyWith(
+                                  color: AppColors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        child: Text(
-                          item.categoryLabel,
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.primaryDark,
-                            fontWeight: FontWeight.w600,
+                      ),
+                      const SizedBox(width: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(
+                          config.imageAsset,
+                          width: 112,
+                          height: 88,
+                          fit: BoxFit.cover,
+                          semanticLabel: config.title,
+                          errorBuilder: (_, _, _) => Container(
+                            width: 112,
+                            height: 88,
+                            color: AppColors.white.withValues(alpha: 0.25),
+                            child: const Icon(
+                              Icons.face_retouching_natural_rounded,
+                              color: AppColors.white,
+                              size: 36,
+                            ),
                           ),
                         ),
                       ),
-                      const Spacer(),
-                      Row(
-                        children: [
-                          const Icon(Icons.timer_outlined, size: 14, color: AppColors.neutral500),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${item.readMinutes} menit baca',
-                            style: AppTextStyles.caption.copyWith(color: AppColors.neutral500),
-                          ),
-                        ],
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    item.title,
-                    style: AppTextStyles.h3.copyWith(fontSize: 17, color: AppColors.textPrimary),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    item.summary,
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      color: AppColors.textSecondary,
-                      height: 1.4,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Text(
-                        'Baca selengkapnya',
-                        style: AppTextStyles.caption.copyWith(
-                          color: AppColors.primaryDark,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.arrow_forward_rounded, color: AppColors.primaryDark, size: 14),
-                    ],
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ).animate().fadeIn(delay: (index * 60).ms, duration: 300.ms).slideY(begin: 0.08, end: 0);
-        },
+          ),
+        ),
       ),
     );
   }
+}
+
+/// Efek bidang geometris halus seperti pada desain kartu Figma.
+class _FacetOverlayPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final lightPaint = Paint()..color = Colors.white.withValues(alpha: 0.09);
+    final darkPaint = Paint()..color = Colors.black.withValues(alpha: 0.04);
+
+    final topLeftFacet = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width * 0.42, 0)
+      ..lineTo(size.width * 0.22, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(topLeftFacet, lightPaint);
+
+    final rightFacet = Path()
+      ..moveTo(size.width * 0.62, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height * 0.65)
+      ..close();
+    canvas.drawPath(rightFacet, darkPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

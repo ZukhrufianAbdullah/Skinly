@@ -107,6 +107,14 @@ class ApiClient {
         if (detailObj is String) {
           return detailObj;
         }
+        if (detailObj is List && detailObj.isNotEmpty) {
+          final first = detailObj.first;
+          if (first is Map) {
+            final msg = first['msg']?.toString();
+            if (msg != null && msg.isNotEmpty) return msg;
+          }
+          return first.toString();
+        }
       }
       switch (error.type) {
         case DioExceptionType.connectionTimeout:
