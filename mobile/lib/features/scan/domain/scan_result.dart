@@ -5,8 +5,6 @@ class ScanResult {
   final double confidence;
   final Map<String, double> probabilities;
   final Map<String, double> rawProbabilities;
-  final double combinationScore;
-  final bool isCombination;
   final String ruleVersion;
   final String description;
   final List<RoutineStep> routineMorning;
@@ -23,8 +21,6 @@ class ScanResult {
     required this.routineNight,
     required this.products,
     this.rawProbabilities = const {},
-    this.combinationScore = 0.0,
-    this.isCombination = false,
     this.ruleVersion = 'rule-v3',
     this.isDemo = false,
   });
@@ -41,10 +37,8 @@ class ScanResult {
 
   int get confidencePercent => (confidence * 100).round();
 
-  int get combinationPercent => (combinationScore.clamp(0.0, 1.0) * 100).round();
-
   /// Probabilitas tiap kelas untuk grafik bar.
-  /// Model 4 kelas mengirim normal, oily, dry, dan combination sekaligus.
+  /// Model 4 kelas mengirim normal, oily, dry, dan combination dengan rule yang sama.
   Map<String, double> get primaryProbabilities {
     if (rawProbabilities.isNotEmpty) return rawProbabilities;
     return {
@@ -65,14 +59,7 @@ class ScanResult {
               if (probs.containsKey(key)) key: probs[key]!,
           };
 
-    final combinationScore = (json['combination_score'] as num?)?.toDouble() ??
-        probs['combination'] ??
-        0.0;
     final skinType = json['skin_type'] as String;
-    final isCombination = json['is_combination'] as bool? ??
-        (rawProbs.containsKey('combination')
-            ? skinType.toLowerCase() == 'combination'
-            : combinationScore >= 0.5);
 
     final morningRaw = json['routine'] != null
         ? (json['routine']['morning'] as List? ?? [])
@@ -86,8 +73,6 @@ class ScanResult {
       confidence: (json['confidence'] as num).toDouble(),
       probabilities: probs,
       rawProbabilities: rawProbs,
-      combinationScore: combinationScore,
-      isCombination: isCombination,
       ruleVersion: json['rule_version'] as String? ?? 'rule-v3',
       description: json['description'] as String? ?? '',
       routineMorning: morningRaw

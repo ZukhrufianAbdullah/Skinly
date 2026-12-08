@@ -21,7 +21,10 @@ Cara menjalankan (dari folder backend):
 Fitur:
   - class weighting untuk menyeimbangkan keempat kelas
   - augmentasi (rotasi, zoom, translasi, brightness, contrast)
+  - label smoothing + mixup untuk meredam batas kelas yang ambigu
+  - cosine learning rate pada kedua fase training
   - seleksi model & early stopping memakai macro-F1 (bukan accuracy)
+  - checkpoint terbaik dari kedua fase dimuat ulang sebelum evaluasi test
   - kalibrasi temperature scaling -> confidence lebih jujur
   - opsi backbone EfficientNetB0
   - artefak: model_meta.json, calibration.json, laporan evaluasi
@@ -44,13 +47,15 @@ logger = logging.getLogger(__name__)
 
 IMG_SIZE = (224, 224)
 DEFAULT_BATCH_SIZE = 32
-DEFAULT_EPOCHS_PHASE1 = 10
-DEFAULT_EPOCHS_PHASE2 = 10
+DEFAULT_EPOCHS_PHASE1 = 12
+DEFAULT_EPOCHS_PHASE2 = 20
 LEARNING_RATE_PHASE1 = 1e-3
-LEARNING_RATE_PHASE2 = 1e-5
-DROPOUT_RATE = 0.35
+LEARNING_RATE_PHASE2 = 3e-5
+DROPOUT_RATE = 0.30
 L2_STRENGTH = 1e-4
-DEFAULT_FINE_TUNE_LAYERS = 30
+DEFAULT_FINE_TUNE_LAYERS = 60
+DEFAULT_LABEL_SMOOTHING = 0.08
+DEFAULT_MIXUP_ALPHA = 0.20
 RULE_VERSION = "rule-v3"
 SUPPORTED_CLASSES = {"combination", "dry", "normal", "oily"}
 SUPPORTED_BACKBONES = ("mobilenetv2", "efficientnetb0")
@@ -120,20 +125,30 @@ def check_dataset(dataset_dir: Path, class_names: list[str]) -> dict[str, dict[s
     return counts
 
 
-def compute_class_weights(counts: dict[str, int], class_names: list[str]) -> dict[int, float]:
-    """Bobot berbanding terbalik dengan jumlah sampel (imbalance ringan)."""
+def compute_class_weights(
+    counts: dict[str, int], class_names: list[str], power: float = 0.5
+) -> dict[int, float]:
+    """
+    Bobot kelas proporsional tapi tidak ekstrem.
+
+    power=1.0 -> inverse frequency penuh (bisa membuat model condong ke kelas minoritas).
+    power=0.5 -> akar dari inverse frequency (default), lebih seimbang untuk rule-v3.
+    Bobot dinormalisasi agar rata-rata terbobot tetap 1.0.
+    """
     total = sum(counts[name] for name in class_names)
-    weights = {}
-    for index, name in enumerate(class_names):
-        weights[index] = total / (len(class_names) * max(counts[name], 1))
-    return weights
+    weights = {
+        index: (total / (len(class_names) * max(counts[name], 1))) ** power
+        for index, name in enumerate(class_names)
+    }
+    weighted_mean = sum(weights[index] * counts[name] for index, name in enumerate(class_names)) / total
+    return {index: weight / weighted_mean for index, weight in weights.items()}
 
 
 def preprocess_mode_for(backbone: str) -> str:
     return "efficientnet" if backbone == "efficientnetb0" else "mobilenet_v2"
 
 
-def build_model(num_classes: int, backbone: str):
+def build_model(num_classes: int, backbone: str, dropout: float = DROPOUT_RATE):
     """Bangun model transfer learning + head klasifikasi."""
     import tensorflow as tf
 
@@ -158,13 +173,13 @@ def build_model(num_classes: int, backbone: str):
     x = base_model(inputs, training=False)
     x = tf.keras.layers.GlobalAveragePooling2D()(x)
     x = tf.keras.layers.BatchNormalization()(x)
-    x = tf.keras.layers.Dropout(DROPOUT_RATE)(x)
+    x = tf.keras.layers.Dropout(dropout)(x)
     x = tf.keras.layers.Dense(
         256,
         activation="relu",
         kernel_regularizer=tf.keras.regularizers.l2(L2_STRENGTH),
     )(x)
-    x = tf.keras.layers.Dropout(DROPOUT_RATE)(x)
+    x = tf.keras.layers.Dropout(dropout)(x)
     outputs = tf.keras.layers.Dense(num_classes, activation="softmax")(x)
 
     model = tf.keras.Model(inputs, outputs, name=model_name)
@@ -181,11 +196,11 @@ def build_augmentation():
     return tf.keras.Sequential(
         [
             tf.keras.layers.RandomFlip("horizontal"),
-            tf.keras.layers.RandomRotation(0.10),
-            tf.keras.layers.RandomZoom(0.10),
-            tf.keras.layers.RandomTranslation(0.08, 0.08),
-            tf.keras.layers.RandomBrightness(0.12),
-            tf.keras.layers.RandomContrast(0.12),
+            tf.keras.layers.RandomRotation(0.12),
+            tf.keras.layers.RandomZoom((-0.15, 0.15)),
+            tf.keras.layers.RandomTranslation(0.10, 0.10),
+            tf.keras.layers.RandomBrightness(0.18),
+            tf.keras.layers.RandomContrast(0.18),
         ],
         name="data_augmentation",
     )
@@ -224,6 +239,43 @@ def load_split(
 
     ds = ds.map(preprocess, num_parallel_calls=tf.data.AUTOTUNE)
     return ds.prefetch(tf.data.AUTOTUNE)
+
+
+def apply_mixup(dataset, alpha: float, num_classes: int):
+    """
+    Mixup pada batch: gambar dan label dicampur dengan lambda acak.
+    Membantu melembutkan batas kelas yang memang ambigu (dry/normal/oily).
+    """
+    import tensorflow as tf
+
+    if alpha <= 0:
+        return dataset
+
+    def mixup(images, labels):
+        batch_size = tf.shape(images)[0]
+        indices = tf.random.shuffle(tf.range(batch_size))
+        images_b = tf.gather(images, indices)
+        labels_b = tf.gather(labels, indices)
+        lam = tf.random.uniform([batch_size], minval=0.0, maxval=1.0)
+        image_shape = [batch_size] + [1] * (images.shape.rank - 1)
+        lam_images = tf.reshape(lam, image_shape)
+        lam_labels = tf.reshape(lam, [batch_size, 1])
+        mixed_images = lam_images * images + (1.0 - lam_images) * images_b
+        mixed_labels = lam_labels * labels + (1.0 - lam_labels) * labels_b
+        return mixed_images, mixed_labels
+
+    return dataset.map(mixup, num_parallel_calls=tf.data.AUTOTUNE).prefetch(tf.data.AUTOTUNE)
+
+
+def make_cosine_schedule(learning_rate: float, steps_per_epoch: int, epochs: int):
+    """Cosine decay dari learning rate awal ke 1% di akhir fase."""
+    import tensorflow as tf
+
+    return tf.keras.optimizers.schedules.CosineDecay(
+        initial_learning_rate=learning_rate,
+        decay_steps=max(steps_per_epoch * epochs, 1),
+        alpha=0.01,
+    )
 
 
 def collect_predictions(model, dataset):
@@ -296,14 +348,14 @@ class MacroF1Callback:
     """
 
     @staticmethod
-    def create(val_ds, checkpoint_path: Path):
+    def create(val_ds, checkpoint_path: Path, state: dict):
         import tensorflow as tf
 
         class _MacroF1(tf.keras.callbacks.Callback):
             def __init__(self):
                 super().__init__()
-                self.best = -1.0
                 self.checkpoint_path = checkpoint_path
+                self.state = state
 
             def on_epoch_end(self, epoch, logs=None):
                 logs = logs if logs is not None else {}
@@ -311,8 +363,10 @@ class MacroF1Callback:
                 score = macro_f1(labels, probs.argmax(axis=1))
                 logs["val_macro_f1"] = score
                 logger.info("val_macro_f1: %.4f", score)
-                if score > self.best:
-                    self.best = score
+                best = float(self.state.get("best", -1.0))
+                if score > best + 1e-3:
+                    self.state["best"] = score
+                    self.state["path"] = str(self.checkpoint_path)
                     self.model.save(str(self.checkpoint_path))
                     logger.info("Checkpoint terbaik disimpan (macro-F1=%.4f)", score)
 
@@ -353,7 +407,7 @@ def train(args: argparse.Namespace) -> None:
     logger.info("Memeriksa struktur dataset...")
     counts = check_dataset(dataset_dir, class_names)
 
-    class_weights = compute_class_weights(counts["train"], class_names)
+    class_weights = compute_class_weights(counts["train"], class_names, args.class_weight_power)
     logger.info(
         "Class weights: %s",
         {class_names[i]: round(w, 4) for i, w in class_weights.items()},
@@ -361,31 +415,62 @@ def train(args: argparse.Namespace) -> None:
 
     augmentation = build_augmentation()
     train_ds = load_split(train_dir, class_names, args.batch_size, args.backbone, True, augmentation)
+    train_ds = apply_mixup(train_ds, args.mixup_alpha, len(class_names))
     val_ds = load_split(val_dir, class_names, args.batch_size, args.backbone, False)
     test_ds = load_split(test_dir, class_names, args.batch_size, args.backbone, False)
 
-    model, base_model = build_model(len(class_names), args.backbone)
+    steps_per_epoch = max(
+        int(tf.data.experimental.cardinality(train_ds).numpy())
+        if tf.data.experimental.cardinality(train_ds) != tf.data.experimental.INFINITE_CARDINALITY
+        else sum(1 for _ in train_ds),
+        1,
+    )
+    logger.info("Steps per epoch: %d", steps_per_epoch)
+
+    model, base_model = build_model(len(class_names), args.backbone, args.dropout)
     model.summary(print_fn=logger.info)
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    best_val_macro_f1 = 0.0
+    best_state: dict = {"best": -1.0, "path": None}
 
-    def make_callbacks(phase: int, patience: int, min_lr: float):
+    # Opsi lanjut training dari model yang sudah ada. Baseline macro-F1 val
+    # disimpan sebagai checkpoint awal, sehingga training hanya akan menggantinya
+    # bila benar-benar lebih baik.
+    if args.init_from:
+        init_path = Path(args.init_from).resolve()
+        if not init_path.is_file():
+            raise SystemExit(f"Model inisialisasi tidak ditemukan: {init_path}")
+        logger.info("Inisialisasi bobot dari model: %s", init_path)
+        init_model = tf.keras.models.load_model(init_path)
+        try:
+            model.set_weights(init_model.get_weights())
+        except ValueError as exc:
+            raise SystemExit(
+                f"Arsitektur {init_path} tidak cocok dengan model yang dibangun: {exc}"
+            ) from exc
+        finally:
+            del init_model
+
+        init_probs, init_labels = collect_predictions(model, val_ds)
+        init_f1 = macro_f1(init_labels, init_probs.argmax(axis=1))
+        init_checkpoint = output_dir / f"checkpoint_init_{timestamp}.keras"
+        model.save(str(init_checkpoint))
+        best_state.update({"best": init_f1, "path": str(init_checkpoint)})
+        logger.info(
+            "Baseline awal macro-F1 val: %.4f (checkpoint: %s)", init_f1, init_checkpoint.name
+        )
+
+    def make_callbacks(phase: int, patience: int):
         return [
-            MacroF1Callback.create(val_ds, output_dir / f"checkpoint_phase{phase}_{timestamp}.keras"),
+            MacroF1Callback.create(
+                val_ds, output_dir / f"checkpoint_phase{phase}_{timestamp}.keras", best_state
+            ),
             tf.keras.callbacks.EarlyStopping(
                 monitor="val_macro_f1",
                 mode="max",
                 patience=patience,
-                min_delta=1e-4,
+                min_delta=1e-3,
                 restore_best_weights=True,
-                verbose=1,
-            ),
-            tf.keras.callbacks.ReduceLROnPlateau(
-                monitor="val_loss",
-                factor=0.5,
-                patience=2,
-                min_lr=min_lr,
                 verbose=1,
             ),
         ]
@@ -396,19 +481,25 @@ def train(args: argparse.Namespace) -> None:
     if args.epochs_phase1 > 0:
         logger.info("Fase 1: training head (%d epoch)...", args.epochs_phase1)
         model.compile(
-            optimizer=tf.keras.optimizers.Adam(learning_rate=LEARNING_RATE_PHASE1),
-            loss="categorical_crossentropy",
+            optimizer=tf.keras.optimizers.Adam(
+                learning_rate=make_cosine_schedule(
+                    args.lr_phase1, steps_per_epoch, args.epochs_phase1
+                )
+            ),
+            loss=tf.keras.losses.CategoricalCrossentropy(label_smoothing=args.label_smoothing),
             metrics=["accuracy"],
         )
         history1 = model.fit(
             train_ds,
             validation_data=val_ds,
             epochs=args.epochs_phase1,
-            callbacks=make_callbacks(1, patience=3, min_lr=1e-6),
+            callbacks=make_callbacks(1, patience=4),
             class_weight=class_weights,
         )
-        best_val_macro_f1 = max(best_val_macro_f1, max(history1.history.get("val_macro_f1", [0.0])))
-        logger.info("Fase 1 selesai. Macro-F1 val terbaik: %.4f", best_val_macro_f1)
+        logger.info(
+            "Fase 1 selesai. Macro-F1 val terbaik: %.4f",
+            float(best_state.get("best", 0.0)),
+        )
 
     # ------------------------------------------------------------------
     # FASE 2: fine-tuning sebagian layer terakhir
@@ -428,23 +519,46 @@ def train(args: argparse.Namespace) -> None:
                 layer.trainable = False
 
         model.compile(
-            optimizer=tf.keras.optimizers.Adam(learning_rate=LEARNING_RATE_PHASE2),
-            loss="categorical_crossentropy",
+            optimizer=tf.keras.optimizers.Adam(
+                learning_rate=make_cosine_schedule(
+                    args.lr_phase2, steps_per_epoch, args.epochs_phase2
+                )
+            ),
+            loss=tf.keras.losses.CategoricalCrossentropy(
+                label_smoothing=min(args.label_smoothing, 0.05)
+            ),
             metrics=["accuracy"],
         )
         history2 = model.fit(
             train_ds,
             validation_data=val_ds,
             epochs=args.epochs_phase2,
-            callbacks=make_callbacks(2, patience=3, min_lr=1e-7),
+            callbacks=make_callbacks(2, patience=5),
             class_weight=class_weights,
         )
-        best_val_macro_f1 = max(best_val_macro_f1, max(history2.history.get("val_macro_f1", [0.0])))
-        logger.info("Fase 2 selesai. Macro-F1 val terbaik: %.4f", best_val_macro_f1)
+        logger.info(
+            "Fase 2 selesai. Macro-F1 val terbaik: %.4f",
+            float(best_state.get("best", 0.0)),
+        )
 
     # ------------------------------------------------------------------
-    # Evaluasi test set + macro-F1
+    # Evaluasi test set + macro-F1 (memakai checkpoint macro-F1 terbaik)
     # ------------------------------------------------------------------
+    best_checkpoint = best_state.get("path")
+    if best_checkpoint and Path(best_checkpoint).is_file():
+        logger.info("Muat checkpoint terbaik: %s", best_checkpoint)
+        model = tf.keras.models.load_model(best_checkpoint)
+        # Checkpoint (termasuk checkpoint baseline dari --init-from) disimpan
+        # sebelum compile. Kompilasi ulang agar evaluate() tidak error.
+        model.compile(
+            optimizer=tf.keras.optimizers.Adam(learning_rate=args.lr_phase2),
+            loss=tf.keras.losses.CategoricalCrossentropy(
+                label_smoothing=min(args.label_smoothing, 0.05)
+            ),
+            metrics=["accuracy"],
+        )
+
+    best_val_macro_f1 = float(best_state.get("best", 0.0))
     logger.info("Evaluasi pada test set...")
     test_loss, test_accuracy = model.evaluate(test_ds, verbose=1)
     test_probs, y_true = collect_predictions(model, test_ds)
@@ -544,10 +658,12 @@ def train(args: argparse.Namespace) -> None:
                 "classes": class_names,
                 "img_size": list(IMG_SIZE),
                 "preprocessing": preprocess_mode_for(args.backbone),
+                "init_from": args.init_from,
                 "decision_rule": "argmax(softmax) atas kelas 4 kelas",
                 "rule_version": RULE_VERSION,
                 "class_counts": counts,
                 "class_weights": {class_names[i]: round(w, 4) for i, w in class_weights.items()},
+                "class_weight_power": args.class_weight_power,
                 "best_val_macro_f1": round(float(best_val_macro_f1), 6),
                 "test_accuracy": round(float(test_accuracy), 6),
                 "test_macro_f1": round(test_macro_f1, 6),
@@ -558,7 +674,12 @@ def train(args: argparse.Namespace) -> None:
                 "epochs_phase1": args.epochs_phase1,
                 "epochs_phase2": args.epochs_phase2,
                 "fine_tune_layers": args.fine_tune_layers,
-                "dropout": DROPOUT_RATE,
+                "learning_rate_phase1": args.lr_phase1,
+                "learning_rate_phase2": args.lr_phase2,
+                "label_smoothing": args.label_smoothing,
+                "mixup_alpha": args.mixup_alpha,
+                "optimizer": "adam + cosine decay",
+                "dropout": args.dropout,
                 "l2": L2_STRENGTH,
             },
             indent=2,
@@ -583,10 +704,42 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--epochs-phase2", type=int, default=DEFAULT_EPOCHS_PHASE2)
     parser.add_argument("--fine-tune-layers", type=int, default=DEFAULT_FINE_TUNE_LAYERS)
     parser.add_argument(
+        "--lr-phase1", type=float, default=LEARNING_RATE_PHASE1, help="Learning rate fase 1"
+    )
+    parser.add_argument(
+        "--lr-phase2", type=float, default=LEARNING_RATE_PHASE2, help="Learning rate fase 2"
+    )
+    parser.add_argument(
+        "--dropout", type=float, default=DROPOUT_RATE, help="Dropout pada head klasifikasi"
+    )
+    parser.add_argument(
+        "--class-weight-power",
+        type=float,
+        default=0.5,
+        help="Kekuatan class weighting; 1=inverse frequency penuh, 0.5=seimbang (default)",
+    )
+    parser.add_argument(
+        "--label-smoothing",
+        type=float,
+        default=DEFAULT_LABEL_SMOOTHING,
+        help="Label smoothing untuk CategoricalCrossentropy (default: 0.08)",
+    )
+    parser.add_argument(
+        "--mixup-alpha",
+        type=float,
+        default=DEFAULT_MIXUP_ALPHA,
+        help="Mixup alpha; 0 untuk menonaktifkan (default: 0.20)",
+    )
+    parser.add_argument(
         "--backbone",
         choices=SUPPORTED_BACKBONES,
         default="mobilenetv2",
         help="Backbone transfer learning (default: mobilenetv2)",
+    )
+    parser.add_argument(
+        "--init-from",
+        default=None,
+        help="Inisialisasi bobot dari model .keras yang sudah ada (fine-tuning lanjutan)",
     )
     parser.add_argument(
         "--no-calibration",

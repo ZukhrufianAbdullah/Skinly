@@ -5,97 +5,85 @@ artefak training. Jangan diedit manual; jalankan ulang skrip setelah training.
 
 ## Ringkasan
 
-Model aktif: **app/ml** (MobileNetV2), dibuat `20261115_094632`.
+Model aktif: **app/ml** (MobileNetV2), dibuat `20261119_233639`.
 
-Model mengklasifikasikan **3 kelas dasar** (`dry`, `normal`, `oily`). `combination` **tidak** dilatih sebagai kelas terpisah; ia diturunkan saat
-inferensi dengan **rule-v2**:
-
-```
-combination_score = 2 * min(P(dry), P(oily))
-is_combination     = combination_score >= COMBINATION_SCORE_THRESHOLD  # default 0.50
-```
+Model mengklasifikasikan **4 kelas** (`combination`, `dry`, `normal`, `oily`) secara langsung. Keputusan akhir memakai **rule-v3**: argmax softmax atas
+keempat kelas dengan bobot yang sama. Tidak ada rule-v2, threshold kombinasi,
+atau penurunan `combination` dari `P(dry)`/`P(oily)`.
 
 ## Model: app/ml
 
 - **Backbone**: MobileNetV2 (`mobilenetv2`)
-- **Kelas**: dry, normal, oily
+- **Kelas**: combination, dry, normal, oily
 - **Ukuran input**: 224 × 224 piksel
-- **Aturan kombinasi**: `combination_score = 2 * min(P(dry), P(oily))` (rule-v2)
-- **Artefak**: `app/ml/training_summary_20261115_094632.json`
+- **Aturan keputusan**: `argmax(softmax) atas kelas 4 kelas` (rule-v3)
+- **Artefak**: `app/ml/training_summary_20261119_233639.json`
 
 ### Metrik test
 
 | Metrik | Nilai |
 | --- | --- |
-| Accuracy | 0.4286 |
-| Macro-F1 | 0.4263 |
-| Loss | 1.0997 |
-| Macro-F1 val terbaik | 0.4240 |
+| Accuracy | 0.5750 |
+| Macro-F1 | 0.5768 |
+| Loss | 1.0709 |
+| Macro-F1 val terbaik | 0.4796 |
 
 ### Kalibrasi
 
 | Metrik | Nilai |
 | --- | --- |
 | Metode | temperature_scaling |
-| Temperature | 4.90 |
-| ECE sebelum | 0.1903 |
-| ECE sesudah | 0.0973 |
+| Temperature | 1.35 |
+| ECE sebelum | 0.0544 |
+| ECE sesudah | 0.0143 |
 
 ### Metrik per kelas
 
 | Kelas | Precision | Recall | F1 | Support |
 | --- | --- | --- | --- | --- |
-| dry | 0.2885 | 0.4286 | 0.3448 | 35 |
-| normal | 0.5098 | 0.4483 | 0.4771 | 58 |
-| oily | 0.5333 | 0.4000 | 0.4571 | 40 |
+| combination | 0.6264 | 0.7125 | 0.6667 | 80 |
+| dry | 0.5255 | 0.4865 | 0.5053 | 148 |
+| normal | 0.6147 | 0.6147 | 0.6147 | 218 |
+| oily | 0.5207 | 0.5207 | 0.5207 | 121 |
 
 ### Confusion matrix
 
-| Aktual \ Prediksi | dry | normal | oily |
-| --- | --- | --- | --- |
-| **dry** | 15 | 13 | 7 |
-| **normal** | 25 | 26 | 7 |
-| **oily** | 12 | 12 | 16 |
-
-### Trigger kombinasi (rule-v2)
-
-| Threshold skor kombinasi | Persentase test set |
-| --- | --- |
-| 0.40 | 36.8% |
-| 0.45 | 30.8% |
-| 0.50 **(default)** | 27.8% |
-| 0.55 | 23.3% |
-| 0.60 | 14.3% |
+| Aktual \ Prediksi | combination | dry | normal | oily |
+| --- | --- | --- | --- | --- |
+| **combination** | 57 | 7 | 6 | 10 |
+| **dry** | 10 | 72 | 45 | 21 |
+| **normal** | 19 | 38 | 134 | 27 |
+| **oily** | 5 | 20 | 33 | 63 |
 
 ### Komposisi dataset
 
-| Split | dry | normal | oily | Total |
-| --- | --- | --- | --- | --- |
-| train | 1052 | 1030 | 1014 | 3096 |
-| val | 71 | 107 | 80 | 258 |
-| test | 35 | 58 | 40 | 133 |
+| Split | combination | dry | normal | oily | Total |
+| --- | --- | --- | --- | --- | --- |
+| train | 492 | 1884 | 2001 | 1578 | 5955 |
+| val | 107 | 328 | 369 | 238 | 1042 |
+| test | 80 | 148 | 218 | 121 | 567 |
 
 ### Status target
 
 | Target | Ambang | Hasil | Status |
 | --- | --- | --- | --- |
-| Macro-F1 test | >= 0.6 | 0.4263 | FAIL |
-| Recall kelas dry | >= 0.45 | 0.4286 | FAIL |
-| ECE setelah kalibrasi | < 0.1 | 0.0973 | PASS |
+| Macro-F1 test | >= 0.6 | 0.5768 | FAIL |
+| Recall kelas dry | >= 0.45 | 0.4865 | PASS |
+| ECE setelah kalibrasi | < 0.1 | 0.0143 | PASS |
 
 ## Keterbatasan & catatan
 
-- Dataset test hanya berisi 133 gambar (dry 35, normal 58, oily 40). Selisih beberapa poin persentase belum tentu signifikan secara statistik.
+- Dataset test berisi ratusan gambar (lihat komposisi dataset di atas). Selisih beberapa poin persentase belum tentu signifikan secara statistik.
 - Foto berasal dari dataset publik dengan kondisi pencahayaan dan kamera terbatas; performa pada foto pengguna nyata bisa berbeda.
-- Kelas `combination` tidak memiliki label ground truth, sehingga aturan rule-v2 adalah **kecenderungan**, bukan diagnosis medis.
+- Kelas `combination` kini dilatih sebagai kelas terpisah, tetapi batas visual dengan `dry`/`normal`/`oily` tetap bisa ambigu. Hasil model adalah **kecenderungan**, bukan diagnosis medis.
 - Target awal (macro-F1 ≥ 0.60, recall dry ≥ 0.45) mungkin belum tercapai. Jika status `FAIL`, lihat tabel status target di atas dan bagian "Penyebab & rencana perbaikan" di bawah.
 
 ## Penyebab target belum tercapai (jika ada)
 
 1. **Kualitas label dataset**: gambar `dry`/`normal` sering sulit dibedakan secara visual (sama-sama tidak berminyak), sehingga batas kelas kabur.
 2. **Domain foto**: dataset berisi foto close-up wajah dengan variasi pencahayaan besar; model harus memisahkan tekstur halus.
-3. **Ukuran test kecil**: 133 gambar membuat metrik berfluktuasi.
-4. **Data imbalance sebelumnya**: sebelum penambahan data `oily`, kelas minoritas membuat recall `oily` rendah. Setelah penyeimbangan, latih ulang dan bandingkan.
+3. **Ukuran test kecil**: jumlah gambar test terbatas membuat metrik berfluktuasi.
+4. **Kemiripan kelas**: `combination` dan `dry`/`normal`/`oily` saling tumpang tindih secara visual, sehingga butuh data dan augmentasi memadai.
 
 Rencana perbaikan lanjutan (di luar cakupan iterasi ini):
 

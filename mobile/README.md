@@ -188,10 +188,107 @@ Atau daftar akun baru langsung dari aplikasi.
 
 ---
 
+## Menjalankan aplikasi lewat Chrome (step by step)
+
+Semua langkah ini dijalankan di PC yang sama. Backend dan browser memakai
+`localhost`, jadi tidak perlu IP LAN/firewall seperti saat memakai HP fisik.
+
+### 1. Nyalakan MySQL
+
+Jalankan **Laragon** → **Start All**, atau **XAMPP** → **Start** pada MySQL.
+Jangan menjalankan keduanya bersamaan (port 3306 bentrok).
+
+Pastikan database `skinly` sudah dibuat dan migrasi/seed sudah dijalankan
+(lihat `README.md` root, Fase 1).
+
+### 2. Jalankan backend FastAPI
+
+Buka PowerShell baru:
+
+```powershell
+cd C:\Users\Lenovo\StudioProjects\Skinly\backend
+& "C:\Users\Lenovo\anaconda3\envs\skinly\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Biarkan jendela ini terbuka. Kalau ingin *auto-reload* saat mengubah kode backend:
+
+```powershell
+& "C:\Users\Lenovo\anaconda3\envs\skinly\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+### 3. Cek backend sudah siap
+
+Buka tab Chrome baru:
+
+- <http://localhost:8000/api/v1/health> → harus muncul JSON dengan `"status":"ok"`
+- <http://localhost:8000/docs> → dokumentasi Swagger
+- <http://localhost:8000/> → info singkat API
+
+Disarankan cek juga <http://localhost:8000/api/v1/ml/info>. Pastikan
+`"model_loaded": true` dan `"demo_mode": false`. Kalau masih `demo_mode: true`,
+model belum termuat dengan benar.
+
+### 4. Siapkan dependensi Flutter
+
+Buka PowerShell lain:
+
+```powershell
+cd C:\Users\Lenovo\StudioProjects\Skinly\mobile
+flutter pub get
+```
+
+### 5. Jalankan Flutter di Chrome
+
+```powershell
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
+```
+
+Chrome akan terbuka otomatis menampilkan Skinly. Kalau tidak terbuka, salin
+URL `http://localhost:xxxxx` yang dicetak Flutter ke address bar Chrome.
+
+Saat aplikasi berjalan di terminal:
+- tekan `r` untuk **hot reload**
+- tekan `R` untuk **hot restart**
+- tekan `q` untuk **berhenti**
+
+### 6. Upload foto di Chrome
+
+Karena kamera browser tidak selalu tersedia, cara paling reliabel di Chrome
+adalah tombol **Galeri/Upload** lalu pilih file gambar dari komputer. Browser
+akan memakai file picker native. Pencahayaan/foto tetap mengikuti panduan
+*Scan Example* di aplikasi.
+
+### 7. (Opsional) Build web statis
+
+Kalau ingin hasil build web biasa, bukan `flutter run`:
+
+```powershell
+cd C:\Users\Lenovo\StudioProjects\Skinly\mobile
+flutter build web --dart-define=API_BASE_URL=http://localhost:8000
+cd build\web
+python -m http.server 8080
+```
+
+Lalu buka <http://localhost:8080>. Backend tetap harus berjalan di port 8000.
+
+### Troubleshooting Chrome
+
+| Gejala | Solusi |
+| --- | --- |
+| `Connection refused` / timeout di aplikasi | Backend belum jalan, salah port, atau salah `API_BASE_URL`. Ulangi `flutter run` dengan `--dart-define=API_BASE_URL=http://localhost:8000`. |
+| `port 8000 already in use` | Proses lama masih berjalan. Matikan terminal uvicorn sebelumnya atau ganti port, lalu sesuaikan `API_BASE_URL`. |
+| `demo_mode: true` di `/ml/info` | Model belum dimuat. Cek path model di `backend/.env`, restart backend. |
+| CORS error di console Chrome | Default backend mengizinkan semua origin. Kalau `ALLOWED_ORIGINS` diubah di `.env`, tambahkan origin Flutter (mis. `http://localhost:xxxxx`). |
+| Halaman putih setelah build web | Buka DevTools → Console. Pastikan tidak ada error JS, lalu coba `flutter clean` + `flutter pub get` + build ulang. |
+| Login gagal / 500 | Cek MySQL menyala, database `skinly` ada, dan `alembic upgrade head` sudah dijalankan. |
+
+---
+
 ## Catatan untuk emulator
 
 - Android Emulator: `API_BASE_URL` default sudah `http://10.0.2.2:8000`
-  (tidak perlu `--dart-define`).
+  (tidak perlu `--dart-define`). Kode juga otomatis mengganti `10.0.2.2`
+  menjadi `localhost` saat berjalan di web.
 - Chrome/web: otomatis memakai `http://localhost:8000`.
 
 ```powershell

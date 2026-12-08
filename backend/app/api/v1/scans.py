@@ -150,8 +150,6 @@ async def analyze_skin(
         products=products,
         demo=result["demo"],
         raw_probabilities=result.get("raw_probabilities", {}),
-        combination_score=result.get("combination_score", 0.0),
-        is_combination=result.get("is_combination", False),
         rule_version=result.get("rule_version", "rule-v3"),
     )
 

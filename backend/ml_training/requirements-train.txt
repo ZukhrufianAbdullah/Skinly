@@ -3,3 +3,8 @@
 #   pip install -r ml_training/requirements-train.txt
 tensorflow==2.21.0
 scikit-learn>=1.5.0
+# Untuk membuka ml_training/evaluasi_model.ipynb
+jupyter>=1.1.0
+nbformat>=5.10.0
+pandas>=2.2.0
+matplotlib>=3.9.0

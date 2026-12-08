@@ -7,9 +7,9 @@ Skinly menggunakan **MobileNetV2** (default) atau **EfficientNetB0** (opsional) 
 - **Dry** - Kulit kering
 - **Combination** - Kulit kombinasi (T-zone berminyak, pipi kering)
 
-Kelas **Combination** kini **dilatih langsung** sebagai kelas keempat. Keputusan akhir memakai **rule-v3**: argmax softmax atas keempat kelas. `combination_score` = probabilitas kelas combination, dan `confidence` = probabilitas kelas terpilih.
+Kelas **Combination** kini **dilatih langsung** sebagai kelas keempat. Keputusan akhir memakai **rule-v3**: argmax softmax atas keempat kelas dengan bobot yang sama, dan `confidence` = probabilitas kelas terpilih. Tidak ada `combination_score` atau aturan khusus per label.
 
-> Model lama 3 kelas masih kompatibel. Jika `class_names.json` hanya berisi `dry/normal/oily`, backend otomatis memakai rule-v2 (`combination_score = 2 * min(P(dry), P(oily))`).
+> Backend hanya menerima model 4 kelas dengan rule-v3 (argmax softmax). Jika `class_names.json` bukan `combination/dry/normal/oily`, backend masuk mode demo agar tidak menghasilkan prediksi yang bias.
 
 ## Struktur Dataset
 
@@ -154,6 +154,23 @@ python ml_training/train.py --backbone efficientnetb0
 # Opsional: lewati kalibrasi temperature scaling
 python ml_training/train.py --no-calibration
 
+# Opsional: training eksperimen ke folder terpisah dengan augmentasi lebih kuat
+python ml_training/train.py --output-dir app/ml_v2 \
+  --epochs-phase1 10 --epochs-phase2 18 --fine-tune-layers 60 \
+  --label-smoothing 0.08 --mixup-alpha 0.20
+
+# Opsional: control learning rate, dropout, dan regularization secara manual
+python ml_training/train.py --output-dir app/ml_v3 \
+  --lr-phase2 1e-5 --dropout 0.35 --label-smoothing 0 --mixup-alpha 0 \
+  --fine-tune-layers 60
+
+# Opsional: lanjutkan fine-tuning dari model produksi yang sudah ada.
+# Baseline macro-F1 val dari model awal disimpan; checkpoint baru hanya dipakai
+# bila metrik val benar-benar membaik. Aman untuk eksperimen dataset baru.
+python ml_training/train.py --output-dir app/ml_v6_finetune \
+  --init-from app/ml/skin_model.keras --epochs-phase1 0 --epochs-phase2 12 \
+  --fine-tune-layers 30 --lr-phase2 5e-6 --label-smoothing 0 --mixup-alpha 0
+
 # 6. Model akan disimpan otomatis ke:
 #    backend/app/ml/skin_model.keras
 #    backend/app/ml/class_names.json
@@ -165,15 +182,34 @@ python ml_training/train.py --no-calibration
 
 Training berjalan dua fase:
 1. **Fase 1** — base model dibekukan, hanya head klasifikasi yang dilatih.
-2. **Fase 2** — fine-tuning `30` layer terakhir dengan learning rate kecil. BatchNormalization tetap dibekukan agar stabil.
+2. **Fase 2** — fine-tuning `60` layer terakhir dengan learning rate kecil. BatchNormalization tetap dibekukan agar stabil.
 
-Pemilihan model terbaik, early stopping, dan checkpoint memakai **macro-F1 pada val set** (bukan accuracy), sehingga kelas minoritas (mis. `oily`) tidak diabaikan.
+Pemilihan model terbaik, early stopping, dan checkpoint memakai **macro-F1 pada val set** (bukan accuracy), sehingga kelas minoritas (mis. `oily`) tidak diabaikan. Checkpoint terbaik dari kedua fase akan dimuat ulang sebelum evaluasi test. Learning rate memakai **cosine decay**, dengan opsi `label smoothing` dan **mixup** untuk meredam label noise dan batas kelas yang ambigu.
 
 Setelah selesai, restart backend (`uvicorn app.main:app --reload`). Cek `GET /api/v1/health` dan pastikan `model_loaded: true` serta `demo_mode: false`.
 
 Training membutuhkan waktu bervariasi:
 - Tanpa GPU: 30-60 menit (tergantung ukuran dataset)
 - Dengan GPU (NVIDIA): 5-15 menit
+
+## Visualisasi Evaluasi
+
+Skrip `visualize_evaluation.py` menghasilkan dashboard HTML, heatmap confusion matrix PNG, dan ringkasan Markdown tanpa perlu matplotlib:
+
+```bash
+# Dari folder backend, memakai training_summary terbaru di app/ml
+python ml_training/visualize_evaluation.py
+
+# Atau tentukan model/experimen tertentu
+python ml_training/visualize_evaluation.py \
+  --summary app/ml_v2/training_summary_20261119_203000.json \
+  --out-dir ../docs
+```
+
+Output:
+- `docs/visualisasi_model.html` — dashboard interaktif
+- `docs/visualisasi_model.png` — heatmap confusion matrix
+- `docs/visualisasi_model.md` — ringkasan Markdown
 
 ## Dependensi Tambahan (Opsional)
 
@@ -182,10 +218,28 @@ Untuk laporan evaluasi lengkap (confusion matrix):
 pip install scikit-learn matplotlib seaborn
 ```
 
+Untuk membuka notebook evaluasi (`evaluasi_model.ipynb`):
+```bash
+# Kernel `skinly` sudah terdaftar. Untuk environment baru:
+python -m ipykernel install --user --name skinly --display-name "Python (skinly)"
+jupyter notebook ml_training/evaluasi_model.ipynb
+```
+Pilih kernel **Python (skinly)**. Notebook ini sudah dieksekusi dan menyimpan **6 visualisasi**
+langsung di file: komposisi dataset, metrik per kelas, confusion matrix, contoh gambar salah
+prediksi, reliability diagram, dan grafik perbandingan eksperimen. Jalankan **Run All** hanya
+jika ingin menghitung ulang setelah mengubah `MODEL_DIR`.
+
+Dependensi (`matplotlib`, `pandas`, `scikit-learn`, `jupyter`) sudah terpasang di env `skinly`.
+Untuk environment baru: `pip install -r ml_training/requirements-train.txt`.
+
+Notebook membaca `app/ml/training_summary_*.json`, memuat ulang model, menghitung metrik test,
+ECE, dan perbandingan eksperimen. `ml_v5_mobilenet` dan `ml_v6_finetune` ditolak; `app/ml`
+tetap model produksi.
+
 ## Tips Training
 
 1. **Cek kebocoran data**: selalu jalankan `--check-leak` setelah menyiapkan dataset. Gambar identik di train dan test membuat skor evaluasi palsu.
-2. **Class weighting**: diterapkan otomatis berdasarkan jumlah gambar per kelas di train.
+2. **Class weighting**: diterapkan otomatis dengan `class_weight_power=0.5` (akar inverse frequency) agar tidak condong ke kelas minoritas. Gunakan `--class-weight-power 1.0` hanya jika ingin inverse frequency penuh.
 3. **Augmentasi data**: flip, rotasi, zoom, translasi, brightness, dan contrast diterapkan pada gambar mentah (0-255) sebelum preprocessing backbone.
 4. **Transfer learning**: MobileNetV2 pretrained ImageNet cukup ringan; EfficientNetB0 bisa dicoba jika target macro-F1 belum tercapai.
 5. **Early stopping & checkpoint**: monitor `val_macro_f1`, bukan `val_accuracy`.

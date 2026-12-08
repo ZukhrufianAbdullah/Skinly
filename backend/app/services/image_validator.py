@@ -50,10 +50,12 @@ def _detect_face_skin_color(cv_img: np.ndarray) -> bool:
     skin_pixels = cv2.countNonZero(mask)
     skin_ratio = skin_pixels / total_pixels
 
-    logger.debug(f"Skin ratio: {skin_ratio:.3f} (min: 0.10)")
+    logger.debug(f"Skin ratio: {skin_ratio:.3f} (min: 0.05)")
 
-    # Minimal 10% gambar harus berwarna kulit
-    return skin_ratio >= 0.10
+    # Lebih longgar: cukup 5% area gambar berwarna kulit.
+    # Tujuannya menerima variasi jarak/pose, bukan menolak scan karena
+    # area kulit sedikit lebih kecil dari ideal.
+    return skin_ratio >= 0.05
 
 
 def validate_image(image_bytes: bytes, filename: str) -> Image.Image:
@@ -125,8 +127,8 @@ def validate_image(image_bytes: bytes, filename: str) -> Image.Image:
                 "error": {
                     "code": "IMAGE_TOO_DARK",
                     "message": (
-                        "Foto terlalu gelap. Pastikan pencahayaan cukup (dekat jendela atau nyalakan lampu) "
-                        "dan coba ambil foto kembali."
+                        "Foto terlalu gelap untuk dianalisis. Coba nyalakan lampu atau ambil di dekat jendela. "
+                        "Pencahayaan rumah biasa sudah cukup, tidak perlu pencahayaan studio."
                     ),
                 }
             },
@@ -142,8 +144,8 @@ def validate_image(image_bytes: bytes, filename: str) -> Image.Image:
                 "error": {
                     "code": "IMAGE_TOO_BLURRY",
                     "message": (
-                        "Foto terlihat buram. Pegang kamera dengan stabil, "
-                        "pastikan fokus pada wajah, lalu coba lagi."
+                        "Foto terlihat terlalu buram untuk dibaca. Coba diamkan kamera sejenak saat memotret. "
+                        "Sedikit goyangan tangan biasanya masih saya terima, tidak perlu Tripod."
                     ),
                 }
             },
@@ -159,10 +161,8 @@ def validate_image(image_bytes: bytes, filename: str) -> Image.Image:
                     "error": {
                         "code": "NO_FACE_DETECTED",
                         "message": (
-                            "Wajah tidak terdeteksi pada foto. "
-                            "Pastikan wajah menghadap ke depan, "
-                            "pencahayaan cukup, dan tidak ada penghalang (masker, kacamata hitam). "
-                            "Coba lagi dengan foto yang lebih jelas."
+                            "Area wajah belum cukup jelas terdeteksi. Coba posisikan wajah menghadap kamera "
+                            "dan lepas kacamata hitam/masker bila ada. Sudut sedikit miring tidak masalah."
                         ),
                     }
                 },
