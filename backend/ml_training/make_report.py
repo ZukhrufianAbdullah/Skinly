@@ -43,12 +43,6 @@ def fmt(value: float | None, digits: int = 4) -> str:
     return f"{value:.{digits}f}"
 
 
-def pct(value: float | None, digits: int = 1) -> str:
-    if value is None:
-        return "-"
-    return f"{value * 100:.{digits}f}%"
-
-
 def status_icon(ok: bool) -> str:
     return "PASS" if ok else "FAIL"
 
@@ -95,17 +89,6 @@ def per_class_rows(summary: dict[str, Any]) -> list[str]:
             f"| {name} | {fmt(metrics.get('precision'))} | {fmt(metrics.get('recall'))} "
             f"| {fmt(metrics.get('f1'))} | {metrics.get('support', '-')} |"
         )
-    return rows
-
-
-def trigger_rows(summary: dict[str, Any]) -> list[str]:
-    rates = summary.get("combination_trigger_rate", {})
-    if not rates:
-        return ["_(tidak tersedia)_"]
-    rows = ["| Threshold skor kombinasi | Persentase test set |", "| --- | --- |"]
-    for threshold, rate in rates.items():
-        marker = " **(default)**" if abs(float(threshold) - 0.50) < 1e-9 else ""
-        rows.append(f"| {threshold}{marker} | {pct(rate)} |")
     return rows
 
 
@@ -161,8 +144,6 @@ def model_section(summary: dict[str, Any], summary_path: Path, title: str) -> li
         ]
     lines += ["### Metrik per kelas", ""] + per_class_rows(summary) + [""]
     lines += ["### Confusion matrix", ""] + confusion_rows(summary) + [""]
-    if "combination_trigger_rate" in summary:
-        lines += ["### Trigger kombinasi (rule-v2)", ""] + trigger_rows(summary) + [""]
     lines += ["### Komposisi dataset", ""] + class_count_rows(summary) + [""]
     lines += ["### Status target", ""] + target_rows(summary) + [""]
     return lines
@@ -206,13 +187,19 @@ def comparison_section(
             lambda s: fmt(s.get("calibration", {}).get("ece_after")),
         )
     )
-    if any("combination_trigger_rate" in s for _, s in summaries):
-        lines.append(
-            row(
-                "Trigger kombinasi @0.50",
-                lambda s: pct(s.get("combination_trigger_rate", {}).get("0.50")),
-            )
-        )
+    test_totals = [
+        sum(s.get("class_counts", {}).get("test", {}).values())
+        for _, s in summaries
+    ]
+    if len(set(test_totals)) > 1:
+        lines += [
+            "",
+            "> **Catatan:** eksperimen memakai split test dengan jumlah gambar "
+            f"berbeda ({', '.join(str(v) for v in test_totals)} gambar). "
+            "Angka di atas hanya perbandingan indikatif, bukan uji yang sepenuhnya "
+            "sejajar. Keputusan produksi tetap mengikuti val macro-F1 dan evaluasi "
+            "pada split test masing-masing.",
+        ]
     lines.append("")
     best = max(summaries, key=lambda item: item[1].get("test_macro_f1", 0.0))
     lines += [
@@ -242,12 +229,8 @@ def build_report(
         "",
         "Model mengklasifikasikan **4 kelas** (`combination`, `dry`, `normal`, `oily`) "
         "secara langsung. Keputusan akhir memakai **rule-v3**: argmax softmax atas",
-        "keempat kelas. Model lama 3 kelas masih didukung lewat rule-v2:",
-        "",
-        "```",
-        "combination_score = 2 * min(P(dry), P(oily))",
-        "is_combination     = combination_score >= COMBINATION_SCORE_THRESHOLD  # default 0.50",
-        "```",
+        "keempat kelas dengan bobot yang sama. Tidak ada rule-v2, threshold kombinasi,",
+        "atau penurunan `combination` dari `P(dry)`/`P(oily)`.",
         "",
     ]
 

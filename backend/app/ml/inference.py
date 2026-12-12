@@ -1,16 +1,13 @@
 """
 Skinly Backend - ML Inference Service
 
-Model dilatih langsung untuk 4 kelas: combination, dry, normal, oily
-(aturan keputusan "rule-v3": argmax softmax atas 4 kelas).
+Model WAJIB 4 kelas: combination, dry, normal, oily.
+Aturan keputusan TUNGGAL (rule-v3): argmax softmax atas keempat kelas dengan
+bobot yang sama. Tidak ada rule-v2 / turunan combination dari P(dry), P(oily).
 
-Kompatibilitas: jika masih memakai model lama 3 kelas (dry, normal, oily),
-kelas "combination" diturunkan dengan aturan lama "rule-v2":
-
-    combination_score = 2 * min(P(dry), P(oily))
-
-Model dimuat SATU KALI saat startup FastAPI. Jika file model belum ada,
-backend berjalan dalam MODE DEMO (prediksi acak, flag demo=true).
+Model dimuat SATU KALI saat startup FastAPI. Jika file model belum ada atau
+class_names.json bukan 4 kelas yang diharapkan, backend berjalan dalam MODE DEMO
+(prediksi acak, flag demo=true) agar tidak menghasilkan keputusan yang bias.
 """
 
 from __future__ import annotations
@@ -29,7 +26,8 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 # Urutan kelas sesuai training (alphabetical): combination < dry < normal < oily.
-DEFAULT_CLASS_NAMES = ["combination", "dry", "normal", "oily"]
+EXPECTED_CLASSES = ("combination", "dry", "normal", "oily")
+DEFAULT_CLASS_NAMES = list(EXPECTED_CLASSES)
 
 RULE_VERSION = "rule-v3"
 
@@ -78,24 +76,36 @@ def load_model() -> None:
     global _model, _class_names, _demo_mode, _preprocess_mode, _model_meta
     global _calibration, _training_summary
 
+    classes_valid = False
     if os.path.exists(settings.class_names_path):
         try:
             with open(settings.class_names_path, "r", encoding="utf-8") as f:
                 loaded = json.load(f)
-            if isinstance(loaded, list) and all(isinstance(x, str) for x in loaded) and loaded:
-                _class_names = [name.lower() for name in loaded]
-                logger.info("Class names dimuat: %s", _class_names)
-            else:
+            if not (isinstance(loaded, list) and all(isinstance(x, str) for x in loaded) and loaded):
                 raise ValueError("class_names.json harus berupa list string yang tidak kosong")
+            loaded = [name.lower() for name in loaded]
+            if len(loaded) != len(EXPECTED_CLASSES) or set(loaded) != set(EXPECTED_CLASSES):
+                raise ValueError(
+                    "rule-v3 mensyaratkan tepat 4 kelas "
+                    f"{list(EXPECTED_CLASSES)}; ditemukan {loaded}"
+                )
+            _class_names = loaded
+            classes_valid = True
+            logger.info("Class names dimuat: %s", _class_names)
         except Exception as exc:
-            logger.warning("Gagal membaca class_names.json: %s. Gunakan default.", exc)
-            _class_names = DEFAULT_CLASS_NAMES
+            logger.error("class_names.json tidak valid: %s. Backend masuk MODE DEMO.", exc)
+            _class_names = list(DEFAULT_CLASS_NAMES)
     else:
-        logger.warning(
-            "class_names.json tidak ditemukan di '%s'. Gunakan default.",
+        logger.error(
+            "class_names.json tidak ditemukan di '%s'. Backend masuk MODE DEMO.",
             settings.class_names_path,
         )
-        _class_names = DEFAULT_CLASS_NAMES
+        _class_names = list(DEFAULT_CLASS_NAMES)
+
+    if not classes_valid:
+        _demo_mode = True
+        _model = None
+        return
 
     # Metadata preprocessing/backbone (opsional, model lama tetap jalan).
     meta_path = os.path.join(os.path.dirname(settings.model_path) or ".", "model_meta.json")
@@ -154,7 +164,6 @@ def is_model_loaded() -> bool:
 def get_model_info() -> dict:
     """Ringkasan model & aturan keputusan untuk endpoint /ml/info."""
     temperature = float(_calibration.get("temperature", 1.0) or 1.0)
-    legacy_rule = "combination" not in _class_names
     return {
         "model_loaded": is_model_loaded(),
         "demo_mode": is_demo_mode(),
@@ -164,12 +173,8 @@ def get_model_info() -> dict:
         "preprocessing": _preprocess_mode,
         "img_size": _model_meta.get("img_size", [224, 224]),
         "rule_version": RULE_VERSION,
-        "decision_rule": (
-            "argmax(softmax) atas kelas combination/dry/normal/oily"
-            if not legacy_rule
-            else "combination_score = 2 * min(P(dry), P(oily))"
-        ),
-        "combination_score_threshold": float(settings.combination_score_threshold),
+        "decision_rule": "argmax(softmax) atas 4 kelas dengan bobot yang sama",
+        "legacy_rule_supported": False,
         "temperature": round(temperature, 4),
         "calibration": _calibration or None,
         "training_summary": _training_summary or None,
@@ -194,16 +199,6 @@ def preprocess_image(img: Image.Image) -> np.ndarray:
     return img_array
 
 
-def _normalize_three(raw_probs: dict[str, float]) -> tuple[float, float, float]:
-    normal = max(float(raw_probs.get("normal", 0.0)), 0.0)
-    dry = max(float(raw_probs.get("dry", 0.0)), 0.0)
-    oily = max(float(raw_probs.get("oily", 0.0)), 0.0)
-    total = normal + dry + oily
-    if total > 0:
-        normal, dry, oily = normal / total, dry / total, oily / total
-    return normal, dry, oily
-
-
 def _apply_temperature(probs: dict[str, float]) -> dict[str, float]:
     """Temperature scaling: p^(1/T) lalu normalisasi (T dari calibration.json)."""
     temperature = float(_calibration.get("temperature", 1.0) or 1.0)
@@ -219,45 +214,36 @@ def _apply_temperature(probs: dict[str, float]) -> dict[str, float]:
     return {key: value / total for key, value in scaled.items()}
 
 
-def derive_combination(
+def classify_skin(
     raw_probs: dict[str, float],
-) -> tuple[dict[str, float], str, float, float, bool]:
+) -> tuple[dict[str, float], str, float]:
     """
-    Tentukan jenis kulit akhir dari probabilitas model.
+    Tentukan jenis kulit akhir dengan rule-v3: argmax softmax 4 kelas.
 
-    - Model 4 kelas: argmax langsung (rule-v3), confidence = P(kelas terpilih),
-      combination_score = P(combination).
-    - Model lama 3 kelas: combination diturunkan dengan rule-v2.
+    Semua kelas (combination, dry, normal, oily) memakai aturan yang sama:
+    probabilitas dinormalisasi secara merata tanpa threshold khusus atau skor
+    turunan agar klasifikasi keempat label seimbang.
 
     Returns:
-        (probabilities, skin_type, confidence, combination_score, is_combination)
+        (probabilities, skin_type, confidence)
     """
-    calibrated = {key: float(value) for key, value in raw_probs.items()}
+    missing = [name for name in EXPECTED_CLASSES if name not in raw_probs]
+    extra = [name for name in raw_probs if name not in EXPECTED_CLASSES]
+    if missing or extra or len(raw_probs) != len(EXPECTED_CLASSES):
+        raise ValueError(
+            "rule-v3 mensyaratkan tepat probabilitas untuk "
+            f"{list(EXPECTED_CLASSES)}; missing={missing}, extra={extra}"
+        )
 
-    if "combination" in calibrated and len(calibrated) >= 4:
-        probabilities = calibrated
-        skin_type = max(probabilities, key=probabilities.get)
-        score = float(probabilities.get("combination", 0.0))
-        confidence = float(probabilities[skin_type])
-        return probabilities, skin_type, confidence, score, skin_type == "combination"
+    values = {name: max(float(raw_probs[name]), 0.0) for name in EXPECTED_CLASSES}
+    total = sum(values.values())
+    if total <= 0:
+        raise ValueError("Probabilitas model tidak valid: totalnya nol.")
 
-    # --- Kompatibilitas model lama 3 kelas (rule-v2) ---
-    normal, dry, oily = _normalize_three(calibrated)
-    combination_score = 2.0 * min(dry, oily)
-    is_combination = combination_score >= float(settings.combination_score_threshold)
-
-    probabilities = {
-        "normal": normal,
-        "dry": dry,
-        "oily": oily,
-        "combination": combination_score,
-    }
-    skin_type = max(
-        ("normal", "dry", "oily"),
-        key=lambda name: probabilities[name],
-    )
+    probabilities = {name: values[name] / total for name in EXPECTED_CLASSES}
+    skin_type = max(probabilities, key=probabilities.get)
     confidence = float(probabilities[skin_type])
-    return probabilities, skin_type, confidence, combination_score, is_combination
+    return probabilities, skin_type, confidence
 
 
 def predict(img: Image.Image) -> dict:
@@ -266,7 +252,7 @@ def predict(img: Image.Image) -> dict:
 
     Returns dict dengan kunci:
         skin_type, confidence, probabilities, raw_probabilities,
-        combination_score, is_combination, rule_version, demo
+        rule_version, demo
     """
     global _model, _class_names, _demo_mode
 
@@ -276,7 +262,7 @@ def predict(img: Image.Image) -> dict:
         raw_probs = {
             name: float(score / total) for name, score in zip(_class_names, raw_scores)
         }
-        probabilities, skin_type, confidence, score, is_combination = derive_combination(
+        probabilities, skin_type, confidence = classify_skin(
             _apply_temperature(raw_probs)
         )
 
@@ -290,8 +276,6 @@ def predict(img: Image.Image) -> dict:
             "confidence": confidence,
             "probabilities": probabilities,
             "raw_probabilities": dict(raw_probs),
-            "combination_score": score,
-            "is_combination": is_combination,
             "rule_version": RULE_VERSION,
             "demo": True,
         }
@@ -310,24 +294,21 @@ def predict(img: Image.Image) -> dict:
         raw_probs = {
             name: float(p) for name, p in zip(_class_names, probs)
         }
-        probabilities, skin_type, confidence, score, is_combination = derive_combination(
+        probabilities, skin_type, confidence = classify_skin(
             _apply_temperature(raw_probs)
         )
 
         logger.info(
-            "Prediksi: %s (%.1f%%) | probs=%s | combination_score=%.4f",
+            "Prediksi: %s (%.1f%%) | probs=%s",
             skin_type,
             confidence * 100,
             {k: round(v, 4) for k, v in probabilities.items()},
-            score,
         )
         return {
             "skin_type": skin_type,
             "confidence": confidence,
             "probabilities": probabilities,
             "raw_probabilities": raw_probs,
-            "combination_score": score,
-            "is_combination": is_combination,
             "rule_version": RULE_VERSION,
             "demo": False,
         }

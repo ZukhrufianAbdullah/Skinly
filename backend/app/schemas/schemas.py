@@ -62,10 +62,8 @@ class AnalyzeResponse(BaseModel):
     routine: dict[str, list[dict[str, Any]]]
     products: list[dict[str, Any]]   # [{name, note}, ...]
     demo: bool = False               # True jika model belum ada (mode demo)
-    # --- rule-v3 (opsional supaya klien lama tetap kompatibel) ---
+    # --- rule-v3 (semua 4 kelas menggunakan argmax yang sama) ---
     raw_probabilities: dict[str, float] = Field(default_factory=dict)
-    combination_score: float = Field(0.0, ge=0.0, le=1.0)
-    is_combination: bool = False
     rule_version: str = "rule-v3"
 
 

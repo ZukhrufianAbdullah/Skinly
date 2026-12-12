@@ -11,7 +11,7 @@
     "normal",
     "oily"
   ],
-  "created_at": "20261116_074609",
+  "created_at": "20261130_215003",
   "decision_rule": "argmax(softmax)",
   "rule_version": "rule-v3"
 }

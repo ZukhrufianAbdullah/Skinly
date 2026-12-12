@@ -60,6 +60,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     } else if (username.contains(' ')) {
       _usernameError = 'Username tidak boleh mengandung spasi.';
       isValid = false;
+    } else if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(username)) {
+      _usernameError = 'Username hanya boleh huruf, angka, dan underscore.';
+      isValid = false;
     }
 
     if (name.isEmpty) {
@@ -70,7 +73,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (email.isEmpty) {
       _emailError = 'Email wajib diisi.';
       isValid = false;
-    } else if (!email.contains('@') || !email.contains('.')) {
+    } else if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       _emailError = 'Format email tidak valid.';
       isValid = false;
     }
