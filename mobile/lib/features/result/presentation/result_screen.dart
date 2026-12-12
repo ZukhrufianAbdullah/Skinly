@@ -49,7 +49,7 @@ class _ResultScreenState extends State<ResultScreen>
     if (_saved || _isSaving) return;
     setState(() => _isSaving = true);
     try {
-      await ScanRepository().saveResult(result);
+      await ScanRepository().saveResult(result, imageBytes: imageBytes);
       if (mounted) {
         setState(() => _saved = true);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -213,7 +213,7 @@ class _ResultScreenState extends State<ResultScreen>
                     AnimatedBuilder(
                       animation: _confidenceAnim,
                       builder: (context, child) {
-                        final percent = (_confidenceAnim.value * 100).toInt();
+                        final percent = (_confidenceAnim.value * 100).round();
                         return Text(
                           'Tingkat Keyakinan: $percent%',
                           style: AppTextStyles.bodyLarge.copyWith(
@@ -410,7 +410,7 @@ class _ResultScreenState extends State<ResultScreen>
           children: keys.map((key) {
             final targetValue = (probs[key] ?? 0.0).clamp(0.0, 1.0);
             final animatedValue = targetValue * _animController.value;
-            final percent = (animatedValue * 100).toInt();
+            final percent = (animatedValue * 100).round();
             final color = _getSkinTypeColor(key);
 
             return Padding(

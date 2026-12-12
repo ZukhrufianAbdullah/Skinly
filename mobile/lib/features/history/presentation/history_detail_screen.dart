@@ -469,7 +469,7 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     return Column(
       children: keys.map((key) {
         final val = (probs[key] ?? 0.0).clamp(0.0, 1.0);
-        final percent = (val * 100).toInt();
+        final percent = (val * 100).round();
         final color = _getSkinTypeColor(key);
 
         return Padding(

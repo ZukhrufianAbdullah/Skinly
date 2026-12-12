@@ -247,10 +247,11 @@ Dataset publik *Oily-Dry-Normal-Combination Skin Types* memiliki struktur `train
 ```bash
 cd backend
 python ml_training/prepare_dataset.py \
-  --source "C:/Polinema/SEMESTER 5/PBL/archive/Oily-Dry-Normal-Combination-Skin-Types" \
-           "C:/Polinema/SEMESTER 5/PBL/Skin Type.v1i.multiclass" \
+  --source "../Oily-Dry-Normal-Combination-Skin-Types" \
   --dest dataset --clean
 ```
+
+> **Catatan:** Jika parameter `--source` diabaikan, skrip persiapan otomatis mendeteksi folder dataset `../Oily-Dry-Normal-Combination-Skin-Types` yang ada di root project.
 
 Deduplikasi berbasis hash MD5 otomatis berjalan dengan prioritas **test > val > train**. Hasil akhirnya harus menampilkan `Duplikat lintas split: 0 grup` dan `Duplikat dalam split: 0 grup`. Laporan lengkap tersimpan di `backend/dataset/leak_report.txt`.
 

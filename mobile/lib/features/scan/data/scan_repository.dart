@@ -49,14 +49,44 @@ class ScanRepository {
     }
   }
 
-  /// Simpan hasil scan ke database (POST /scans)
-  Future<ScanHistoryItem> saveResult(ScanResult result) async {
+  /// Simpan hasil scan ke database (POST /scans).
+  ///
+  /// Seluruh nilai diambil langsung dari objek [result] yang sama dengan yang
+  /// ditampilkan di layar hasil, tanpa menghitung ulang skor.
+  Future<ScanHistoryItem> saveResult(
+    ScanResult result, {
+    Uint8List? imageBytes,
+  }) async {
     try {
-      final payload = {
+      String? imagePath;
+      if (imageBytes != null && imageBytes.isNotEmpty) {
+        // Unggah thumbnail bersifat opsional; kegagalan unggah tidak boleh
+        // menggagalkan proses simpan riwayat.
+        try {
+          final uploadForm = FormData.fromMap({
+            'image': MultipartFile.fromBytes(imageBytes, filename: 'scan.jpg'),
+          });
+          final uploadResponse = await _dio.post(
+            '/api/v1/scans/upload-image',
+            data: uploadForm,
+          );
+          final uploadData = uploadResponse.data;
+          if (uploadData is Map) {
+            imagePath = uploadData['image_path'] as String?;
+          }
+        } catch (_) {
+          imagePath = null;
+        }
+      }
+
+      final payload = <String, dynamic>{
         'skin_type': result.skinType,
         'confidence': result.confidence,
-        'probabilities': result.probabilities,
+        'probabilities': result.primaryProbabilities,
       };
+      if (imagePath != null) {
+        payload['image_path'] = imagePath;
+      }
       final response = await _dio.post('/api/v1/scans', data: payload);
       return ScanHistoryItem.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {

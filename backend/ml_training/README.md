@@ -136,8 +136,9 @@ pip install tensorflow==2.21.0
 # 3. Pergi ke folder backend
 cd backend
 
-# 4. Siapkan dataset: gabungkan semua sumber, buang duplikat, tulis leak report
-python ml_training/prepare_dataset.py --source "C:/path/dataset-utama" "C:/path/Skin Type.v1i.multiclass" --dest dataset --clean
+# 4. Siapkan dataset: normalisasi, buang duplikat, tulis leak report
+#    (Jika --source diabaikan, skrip otomatis memakai ../Oily-Dry-Normal-Combination-Skin-Types)
+python ml_training/prepare_dataset.py --source "../Oily-Dry-Normal-Combination-Skin-Types" --dest dataset --clean
 
 # 4b. Periksa ulang kebocoran (opsional, prioritas test > val > train)
 python ml_training/prepare_dataset.py --check-leak --dest dataset

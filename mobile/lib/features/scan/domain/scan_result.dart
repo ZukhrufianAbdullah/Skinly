@@ -1,8 +1,9 @@
 // lib/features/scan/domain/scan_result.dart
 // Model domain untuk hasil analisis kulit
+import 'dart:math' as math;
+
 class ScanResult {
   final String skinType;
-  final double confidence;
   final Map<String, double> probabilities;
   final Map<String, double> rawProbabilities;
   final double combinationScore;
@@ -14,9 +15,14 @@ class ScanResult {
   final List<ProductRecommendation> products;
   final bool isDemo;
 
+  /// Nilai confidence dari server hanya dipakai sebagai fallback jika peta
+  /// probabilitas kosong. Nilai yang ditampilkan selalu diturunkan dari skor
+  /// probabilitas pada objek hasil ini.
+  final double _serverConfidence;
+
   const ScanResult({
     required this.skinType,
-    required this.confidence,
+    required double confidence,
     required this.probabilities,
     required this.description,
     required this.routineMorning,
@@ -27,7 +33,7 @@ class ScanResult {
     this.isCombination = false,
     this.ruleVersion = 'rule-v3',
     this.isDemo = false,
-  });
+  }) : _serverConfidence = confidence;
 
   String get skinTypeLabel {
     switch (skinType.toLowerCase()) {
@@ -43,14 +49,35 @@ class ScanResult {
 
   int get combinationPercent => (combinationScore.clamp(0.0, 1.0) * 100).round();
 
-  /// Probabilitas tiap kelas untuk grafik bar.
-  /// Model 4 kelas mengirim normal, oily, dry, dan combination sekaligus.
+  /// Probabilitas kanonik yang dipakai untuk tampilan DAN penyimpanan.
+  ///
+  /// Gunakan `probabilities` (hasil kalibrasi akhir dari backend) agar angka
+  /// di layar hasil persis sama dengan angka yang disimpan ke riwayat.
+  /// `rawProbabilities` hanya untuk debug dan tidak boleh dipakai di UI.
   Map<String, double> get primaryProbabilities {
-    if (rawProbabilities.isNotEmpty) return rawProbabilities;
-    return {
-      for (final key in const ['normal', 'oily', 'dry', 'combination'])
-        if (probabilities.containsKey(key)) key: probabilities[key]!,
-    };
+    if (probabilities.isNotEmpty) return probabilities;
+    return rawProbabilities;
+  }
+
+  /// Tingkat keyakinan selalu diambil dari skor tertinggi pada objek hasil
+  /// (single source of truth), bukan nilai acak/terpisah dari server.
+  double get confidence {
+    final probs = primaryProbabilities;
+    if (probs.isEmpty) return _serverConfidence;
+
+    // Pada model lama 3 kelas, 'combination' adalah skor turunan (bukan kelas
+    // model) sehingga tidak boleh memenangkan argmax keyakinan.
+    final derivedCombination = probs.containsKey('combination') &&
+        !rawProbabilities.containsKey('combination') &&
+        skinType.toLowerCase() != 'combination';
+
+    final scores = probs.entries
+        .where((entry) => !(derivedCombination && entry.key == 'combination'))
+        .map((entry) => entry.value)
+        .toList();
+
+    if (scores.isEmpty) return _serverConfidence;
+    return scores.reduce(math.max);
   }
 
   factory ScanResult.fromJson(Map<String, dynamic> json) {
