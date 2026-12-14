@@ -47,7 +47,8 @@ class MainScaffold extends StatelessWidget {
 }
 
 /// Navbar pill melayang, mengikuti desain Figma:
-/// bar biru, tombol scan pink, item aktif = lingkaran putih transparan tipis.
+/// bar biru, tombol scan pink. Menu aktif ditandai dengan warna putih penuh
+/// + tebal, menu lain lebih redup (tanpa lingkaran highlight).
 class SkinlyBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -64,7 +65,7 @@ class SkinlyBottomNav extends StatelessWidget {
   static const Color _barColor = Color(0xFF4F86E0); // biru
   static const Color _scanColor = Color(0xFFF2689B); // pink
   static const double _barHeight = 68;
-  static const double _itemSize = 58; // lingkaran item aktif
+  static const double _itemSize = 58; // area sentuh tiap menu
   static const double _maxWidth = 340; // jangan terlalu lebar
 
   @override
@@ -85,7 +86,7 @@ class SkinlyBottomNav extends StatelessWidget {
                 borderRadius: BorderRadius.circular(_barHeight / 2),
                 boxShadow: [
                   BoxShadow(
-                    color: _barColor.withOpacity(0.35),
+                    color: _barColor.withValues(alpha: 0.35),
                     blurRadius: 18,
                     offset: const Offset(0, 8),
                   ),
@@ -179,7 +180,9 @@ class SkinlyBottomNav extends StatelessWidget {
   }
 }
 
-/// Satu item: ikon + label. Aktif = lingkaran putih transparan tipis.
+/// Satu item: ikon + label.
+/// Aktif   = putih penuh, ikon sedikit lebih besar, teks tebal.
+/// Nonaktif = putih redup (lebih transparan) supaya kontrasnya terasa.
 class _NavItem extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -195,9 +198,13 @@ class _NavItem extends StatelessWidget {
     required this.onTap,
   });
 
+  // Setel kontras di sini.
+  static const double _inactiveAlpha = 0.55; // makin kecil = makin redup
+
   @override
   Widget build(BuildContext context) {
-    final color = isActive ? Colors.white : Colors.white.withOpacity(0.75);
+    final color =
+    isActive ? Colors.white : Colors.white.withValues(alpha: _inactiveAlpha);
 
     return Semantics(
       button: true,
@@ -207,33 +214,35 @@ class _NavItem extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Center(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
+          child: SizedBox(
             width: size,
             height: size,
-            decoration: BoxDecoration(
-              // Warna tipis saja, bukan hijau.
-              color: isActive
-                  ? Colors.white.withOpacity(0.2)
-                  : Colors.transparent,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 24, color: color),
+                TweenAnimationBuilder<Color?>(
+                  duration: const Duration(milliseconds: 200),
+                  tween: ColorTween(end: color),
+                  builder: (_, c, __) => AnimatedScale(
+                    scale: isActive ? 1.12 : 1.0,
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    child: Icon(icon, size: 24, color: c),
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.visible,
-                  softWrap: false,
+                AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 200),
                   style: TextStyle(
                     fontSize: 10,
-                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
                     color: color,
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
                   ),
                 ),
               ],

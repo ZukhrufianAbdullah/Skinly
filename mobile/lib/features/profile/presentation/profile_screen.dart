@@ -1,13 +1,16 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/skinly_dialog.dart';
 import '../../../core/widgets/skinly_mascot.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../../core/router/app_router.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../history/data/history_repository.dart';
 import '../../history/domain/scan_history.dart';
+import 'profile_photo_provider.dart';
 
 /// Palet dari desain Figma (sama dengan layar Riwayat).
 class _Palette {
@@ -94,14 +97,130 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  void _comingSoon(String feature) {
+  void _snack(String message, {Color? color}) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: _Palette.tealDark,
+        backgroundColor: color ?? _Palette.tealDark,
         behavior: SnackBarBehavior.floating,
+        // Beri jarak bawah supaya tidak menutupi navbar melayang.
+        margin: const EdgeInsets.fromLTRB(20, 0, 20, 100),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        content: Text('$feature segera hadir.',
-            style: _text(13, FontWeight.w500, Colors.white)),
+        content: Text(message, style: _text(13, FontWeight.w500, Colors.white)),
+      ),
+    );
+  }
+
+  Future<void> _pickPhoto({required bool camera}) async {
+    try {
+      final notifier = ref.read(profilePhotoProvider.notifier);
+      final changed = camera
+          ? await notifier.pickFromCamera()
+          : await notifier.pickFromGallery();
+      if (changed) _snack('Foto profil diperbarui.');
+    } catch (e) {
+      _snack('Gagal memilih foto: $e', color: AppColors.error);
+    }
+  }
+
+  Future<void> _removePhoto() async {
+    await ref.read(profilePhotoProvider.notifier).remove();
+    _snack('Foto profil dihapus.');
+  }
+
+  // Menu ubah / hapus foto profil (dipakai tombol kamera dan tombol Edit).
+  void _showPhotoSheet() {
+    final hasPhoto = ref.read(profilePhotoProvider) != null;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(26),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: _Palette.inkSoft.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Foto Profil',
+                  style: _text(16, FontWeight.w700, _Palette.ink)),
+              const SizedBox(height: 12),
+              _sheetOption(
+                icon: Icons.photo_library_outlined,
+                tint: _Palette.blue,
+                label: 'Pilih foto dari galeri',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickPhoto(camera: false);
+                },
+              ),
+              const SizedBox(height: 8),
+              _sheetOption(
+                icon: Icons.photo_camera_outlined,
+                tint: _Palette.pink,
+                label: 'Ambil foto kamera',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickPhoto(camera: true);
+                },
+              ),
+              if (hasPhoto) ...[
+                const SizedBox(height: 8),
+                _sheetOption(
+                  icon: Icons.delete_outline_rounded,
+                  tint: AppColors.error,
+                  label: 'Hapus foto (pakai inisial)',
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _removePhoto();
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sheetOption({
+    required IconData icon,
+    required Color tint,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            _iconBox(icon, tint),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(label,
+                  style: _text(13, FontWeight.w600, _Palette.ink)),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -165,6 +284,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final name = user?.name ?? 'Pengguna Skinly';
     final username = user?.username ?? 'skinly_user';
     final email = user?.email ?? '-';
+    final photoBytes = ref.watch(profilePhotoProvider);
 
     return Scaffold(
       backgroundColor: _Palette.background,
@@ -182,7 +302,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Profil', style: _text(24, FontWeight.w700, _Palette.ink)),
-                _buildProfileCard(name, email),
+                _buildProfileCard(name, email, userPhotoUrl(user), photoBytes),
                 const SizedBox(height: 0),
 
                 _sectionTitle('Akun'),
@@ -284,7 +404,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   // Kartu profil memakai gambar assets/images/card_profile.png sebagai latar.
   // Bintang di gambar sengaja boleh keluar dari kotak teal.
-  Widget _buildProfileCard(String name, String email) {
+  Widget _buildProfileCard(
+      String name, String email, String? photoUrl, Uint8List? photoBytes) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 30),
       child: LayoutBuilder(
@@ -332,7 +453,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        _buildAvatar(name),
+                        _buildAvatar(name, photoUrl, photoBytes),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -352,7 +473,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   ),
                                   const SizedBox(width: 6),
                                   GestureDetector(
-                                    onTap: () => _comingSoon('Edit profil'),
+                                    onTap: _showPhotoSheet,
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 12, vertical: 3),
@@ -402,33 +523,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildAvatar(String name) {
+  // Avatar memakai widget bersama UserAvatar (sama seperti di Beranda):
+  // foto kalau ada, kalau tidak inisial nama. Badge kamera tetap di pojok.
+  Widget _buildAvatar(String name, String? photoUrl, Uint8List? photoBytes) {
     return SizedBox(
       width: 64,
       height: 64,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white,
-              border: Border.all(color: Colors.white, width: 3),
-            ),
-            child: Center(
-              child: Text(
-                name.isNotEmpty ? name[0].toUpperCase() : 'S',
-                style: _text(26, FontWeight.w700, _Palette.tealDark),
-              ),
-            ),
+          UserAvatar(
+            name: name,
+            size: 64,
+            photoUrl: photoUrl,
+            photoBytes: photoBytes,
+            borderColor: Colors.white,
+            borderWidth: 3,
+            fontSize: 26,
           ),
           Positioned(
             right: -2,
             bottom: -2,
             child: GestureDetector(
-              onTap: () => _comingSoon('Ganti foto profil'),
+              onTap: _showPhotoSheet,
               child: Container(
                 width: 26,
                 height: 26,
@@ -482,7 +599,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: _Palette.blue.withOpacity(0.08),
+            color: _Palette.blue.withValues(alpha: 0.08),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -496,7 +613,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     height: 1,
     indent: 70,
     endIndent: 16,
-    color: _Palette.inkSoft.withOpacity(0.15),
+    color: _Palette.inkSoft.withValues(alpha: 0.15),
   );
 
   Widget _iconBox(IconData icon, Color tint, [Color? bg]) {
@@ -504,7 +621,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: bg ?? tint.withOpacity(0.14),
+        color: bg ?? tint.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(13),
       ),
       child: Icon(icon, color: tint, size: 21),
@@ -528,7 +645,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: _text(10, FontWeight.w400, _Palette.inkSoft)),
+                Text(label,
+                    style: _text(10, FontWeight.w400, _Palette.inkSoft)),
                 const SizedBox(height: 1),
                 Text(value,
                     maxLines: 1,

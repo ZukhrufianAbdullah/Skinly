@@ -1,11 +1,4 @@
-// lib/features/home/presentation/home_screen.dart
-// Homepage Skinly – mengikuti desain Figma.
-// - Belum pernah scan  : sapaan → banner → jenis kulit → tips
-// - Sudah pernah scan  : sapaan → KARTU HASIL SCAN TERAKHIR → banner → ...
-//
-// Catatan: kartu "Tips & Edukasi" memakai daftar tetap (_tips) di bawah.
-// Tombol "Lebih Lengkap" membuka link artikelnya di browser
-// (butuh package url_launcher di pubspec.yaml).
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,9 +7,11 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/skinly_mascot.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../history/data/history_repository.dart';
 import '../../history/domain/scan_history.dart';
+import '../../profile/presentation/profile_photo_provider.dart';
 
 // ──────────────────────────────────────────────────────────
 // Data
@@ -38,6 +33,7 @@ class _SkinTypeItem {
   final Color color;
   final IconData icon;
   final String imageAsset; // taruh fotonya di assets/images/ (opsional)
+  final Color textColor; // warna judul & deskripsi (putih untuk latar gelap)
 
   const _SkinTypeItem({
     required this.label,
@@ -45,6 +41,7 @@ class _SkinTypeItem {
     required this.color,
     required this.icon,
     required this.imageAsset,
+    this.textColor = Colors.white,
   });
 }
 
@@ -73,11 +70,15 @@ const _skinTypes = <_SkinTypeItem>[
   _SkinTypeItem(
     label: 'Kulit Kombinasi',
     description: 'T-zone berminyak, pipi normal atau kering.',
-    color: Color(0xFF9B8AE0),
+    color: Color(0xFFF4CE95),
     icon: Icons.contrast_rounded,
     imageAsset: 'assets/images/skin_combination.png',
   ),
 ];
+
+// Urutannya HARUS sama dengan _skinTypes di atas.
+// Key ini dipakai halaman detail (sama dengan key di skin_type_knowledge_data.dart).
+const _skinTypeKeys = ['dry', 'oily', 'normal', 'combination'];
 
 // Warna cadangan kartu tips (biru muda seperti di Figma)
 const _tipCardColor = Color(0xFFD6E6FB);
@@ -151,6 +152,11 @@ class HomeScreen extends ConsumerWidget {
     final user = ref.watch(authControllerProvider).user;
     final firstName = (user?.name ?? '').trim().split(' ').first;
     final lastScan = ref.watch(lastScanProvider).valueOrNull;
+    final photoBytes = ref.watch(profilePhotoProvider);
+    // Tinggi navbar melayang (otomatis). Konten berhenti tepat di atasnya,
+    // jadi tidak ada ruang putih berlebih di bawah.
+    final navInset = MediaQuery.of(context).padding.bottom;
+    final bottomPad = navInset > 0 ? navInset + 16 : 100.0;
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -167,14 +173,18 @@ class HomeScreen extends ConsumerWidget {
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: BouncingScrollPhysics(),
                 ),
-                // Ruang bawah untuk navbar melayang.
-                padding: const EdgeInsets.only(top: 16, bottom: 130),
+                // Ruang bawah = tinggi navbar + sedikit jarak.
+                padding: EdgeInsets.only(top: 16, bottom: bottomPad),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _Pad(
                       child: _Greeting(
                         name: firstName.isEmpty ? 'Teman Skinly' : firstName,
+                        // Avatar memakai nama lengkap yang sama dengan Profil.
+                        avatarName: user?.name ?? 'Pengguna Skinly',
+                        photoUrl: userPhotoUrl(user),
+                        photoBytes: photoBytes,
                         onProfile: () => context.go(AppRoutes.profile),
                       ),
                     ),
@@ -218,7 +228,8 @@ class HomeScreen extends ConsumerWidget {
                         separatorBuilder: (_, __) => const SizedBox(width: 12),
                         itemBuilder: (_, i) => _SkinTypeCard(
                           item: _skinTypes[i],
-                          onTap: () => context.go(AppRoutes.knowledge),
+                          onTap: () => context
+                              .push('${AppRoutes.knowledge}/${_skinTypeKeys[i]}'),
                         ),
                       ),
                     ),
@@ -253,8 +264,17 @@ class _Pad extends StatelessWidget {
 // ──────────────────────────────────────────────────────────
 class _Greeting extends StatelessWidget {
   final String name;
+  final String avatarName; // untuk inisial avatar (sama seperti Profil)
+  final String? photoUrl; // kalau ada, tampil foto
+  final Uint8List? photoBytes; // foto dari galeri (diutamakan)
   final VoidCallback onProfile;
-  const _Greeting({required this.name, required this.onProfile});
+  const _Greeting({
+    required this.name,
+    required this.avatarName,
+    required this.onProfile,
+    this.photoUrl,
+    this.photoBytes,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -288,16 +308,18 @@ class _Greeting extends StatelessWidget {
             ],
           ),
         ),
+        // Avatar profil: foto kalau ada, kalau tidak inisial nama.
         Semantics(
           button: true,
           label: 'Profil',
-          child: IconButton(
-            onPressed: onProfile,
-            iconSize: 38,
-            padding: EdgeInsets.zero,
-            icon: const Icon(
-              Icons.account_circle_outlined,
-              color: AppColors.textDark,
+          child: InkWell(
+            onTap: onProfile,
+            customBorder: const CircleBorder(),
+            child: UserAvatar(
+              name: avatarName,
+              photoUrl: photoUrl,
+              photoBytes: photoBytes,
+              size: 44,
             ),
           ),
         ),
@@ -593,7 +615,7 @@ class _SkinTypeCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.bodyLarge.copyWith(
-                  color: AppColors.white,
+                  color: item.textColor,
                   fontWeight: FontWeight.w700,
                   fontSize: 14,
                 ),
@@ -604,7 +626,7 @@ class _SkinTypeCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.labelSmall.copyWith(
-                  color: AppColors.white,
+                  color: item.textColor,
                   fontSize: 9.5,
                   height: 1.3,
                 ),
@@ -630,10 +652,14 @@ class _TipsGrid extends StatelessWidget {
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
+      // Penting: tanpa ini GridView menambah padding otomatis dari
+      // MediaQuery (setinggi navbar) di atas & bawah -> ruang putih berlebih.
+      padding: EdgeInsets.zero,
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 12,
       crossAxisSpacing: 12,
-      childAspectRatio: 1.32,
+      // Sedikit lebih tinggi dari sebelumnya (1.32) supaya judul panjang muat.
+      childAspectRatio: 1.15,
       children: [
         for (var i = 0; i < _tips.length; i++)
           _TipCard(
@@ -692,7 +718,7 @@ class _TipCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         title,
-                        maxLines: 3,
+                        maxLines: 4,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.bodyMedium.copyWith(
                           color: AppColors.textDark,
