@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/skinly_dialog.dart';
@@ -23,13 +24,17 @@ class _Palette {
   static const inkSoft = Color(0xFF6B7A90);
 }
 
-TextStyle _text(double size, FontWeight weight, Color color, {double? height}) =>
-    AppTextStyles.poppins(
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      height: height,
-    );
+TextStyle _text(
+  double size,
+  FontWeight weight,
+  Color color, {
+  double? height,
+}) => AppTextStyles.poppins(
+  fontSize: size,
+  fontWeight: weight,
+  color: color,
+  height: height,
+);
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -64,7 +69,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (_statsLoading) return '...';
     if (_scans.isEmpty) return '-';
     final latest = _scans.reduce(
-          (a, b) => a.createdAt.compareTo(b.createdAt) >= 0 ? a : b,
+      (a, b) => a.createdAt.compareTo(b.createdAt) >= 0 ? a : b,
     );
     return latest.skinTypeLabel;
   }
@@ -78,8 +83,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final confirm = await SkinlyDialog.show(
       context: context,
       title: 'Keluar dari Akun?',
-      message:
-      'Kamu perlu login kembali untuk mengakses riwayat dan rekomendasi kulitmu.',
+      message: 'Kamu perlu login kembali untuk mengakses riwayat dan rekomendasi kulitmu.',
       confirmText: 'Keluar',
       cancelText: 'Batal',
       isDestructive: true,
@@ -98,8 +102,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         backgroundColor: _Palette.tealDark,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        content: Text('$feature segera hadir.',
-            style: _text(13, FontWeight.w500, Colors.white)),
+        content: Text(
+          '$feature segera hadir.',
+          style: _text(13, FontWeight.w500, Colors.white),
+        ),
       ),
     );
   }
@@ -121,12 +127,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             children: [
               const SkinlyMascot(width: 80, height: 80),
               const SizedBox(height: 14),
-              Text('Skinly v1.0.0',
-                  style: _text(20, FontWeight.w700, _Palette.ink)),
+              Text(
+                'Skinly v1.0.0',
+                style: _text(20, FontWeight.w700, _Palette.ink),
+              ),
               const SizedBox(height: 8),
               Text(
                 'Aplikasi pendeteksi jenis kulit wajah berbasis Machine Learning (MobileNetV2 Transfer Learning).',
-                style: _text(12, FontWeight.w400, _Palette.inkSoft, height: 1.5),
+                style: _text(
+                  12,
+                  FontWeight.w400,
+                  _Palette.inkSoft,
+                  height: 1.5,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
@@ -145,9 +158,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     color: _Palette.pink,
                     borderRadius: BorderRadius.circular(24),
                   ),
-                  child: Text('Tutup',
-                      textAlign: TextAlign.center,
-                      style: _text(13, FontWeight.w600, Colors.white)),
+                  child: Text(
+                    'Tutup',
+                    textAlign: TextAlign.center,
+                    style: _text(13, FontWeight.w600, Colors.white),
+                  ),
                 ),
               ),
             ],
@@ -184,58 +199,62 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const SizedBox(height: 0),
 
                 _sectionTitle('Akun'),
-                _card(children: [
-                  _infoRow(
-                    icon: Icons.alternate_email_rounded,
-                    tint: _Palette.blue,
-                    label: 'Username',
-                    value: '@$username',
-                  ),
-                  _divider(),
-                  _infoRow(
-                    icon: Icons.mail_outline_rounded,
-                    tint: _Palette.teal,
-                    label: 'Email',
-                    value: email,
-                  ),
-                  _divider(),
-                  _menuRow(
-                    icon: Icons.history_rounded,
-                    tint: _Palette.pink,
-                    title: 'Riwayat Scan',
-                    subtitle: 'Lihat hasil scan kulitmu sebelumnya',
-                    onTap: () => context.go(AppRoutes.history),
-                  ),
-                ]),
+                _card(
+                  children: [
+                    _infoRow(
+                      icon: Icons.alternate_email_rounded,
+                      tint: _Palette.blue,
+                      label: 'Username',
+                      value: '@$username',
+                    ),
+                    _divider(),
+                    _infoRow(
+                      icon: Icons.mail_outline_rounded,
+                      tint: _Palette.teal,
+                      label: 'Email',
+                      value: email,
+                    ),
+                    _divider(),
+                    _menuRow(
+                      icon: Icons.history_rounded,
+                      tint: _Palette.pink,
+                      title: 'Riwayat Scan',
+                      subtitle: 'Lihat hasil scan kulitmu sebelumnya',
+                      onTap: () => context.go(AppRoutes.history),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 24),
 
                 _sectionTitle('Bantuan & Info'),
-                _card(children: [
-                  _menuRow(
-                    icon: Icons.chat_bubble_outline_rounded,
-                    tint: _Palette.blue,
-                    title: 'Beri Masukan & Ulasan',
-                    subtitle: 'Saran dan penilaian kepuasan fitur',
-                    onTap: () => context.push(AppRoutes.feedback),
-                  ),
-                  _divider(),
-                  _menuRow(
-                    icon: Icons.lightbulb_outline_rounded,
-                    tint: _Palette.peachInk,
-                    bg: _Palette.peach,
-                    title: 'Panduan Contoh Foto Scan',
-                    subtitle: 'Tips pencahayaan & posisi wajah yang benar',
-                    onTap: () => context.push(AppRoutes.scanExample),
-                  ),
-                  _divider(),
-                  _menuRow(
-                    icon: Icons.info_outline_rounded,
-                    tint: _Palette.teal,
-                    title: 'Tentang Skinly',
-                    subtitle: 'Versi aplikasi dan teknologi model ML',
-                    onTap: _showAboutDialog,
-                  ),
-                ]),
+                _card(
+                  children: [
+                    _menuRow(
+                      icon: Icons.chat_bubble_outline_rounded,
+                      tint: _Palette.blue,
+                      title: 'Beri Masukan & Ulasan',
+                      subtitle: 'Saran dan penilaian kepuasan fitur',
+                      onTap: () => context.push(AppRoutes.feedback),
+                    ),
+                    _divider(),
+                    _menuRow(
+                      icon: Icons.lightbulb_outline_rounded,
+                      tint: _Palette.peachInk,
+                      bg: _Palette.peach,
+                      title: 'Panduan Contoh Foto Scan',
+                      subtitle: 'Tips pencahayaan & posisi wajah yang benar',
+                      onTap: () => context.push(AppRoutes.scanExample),
+                    ),
+                    _divider(),
+                    _menuRow(
+                      icon: Icons.info_outline_rounded,
+                      tint: _Palette.teal,
+                      title: 'Tentang Skinly',
+                      subtitle: 'Versi aplikasi dan teknologi model ML',
+                      onTap: _showAboutDialog,
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 28),
 
                 // Tombol keluar
@@ -245,27 +264,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.logoutButton,
                       borderRadius: BorderRadius.circular(26),
-                      border: Border.all(color: AppColors.error, width: 1.5),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.logout_rounded,
-                            color: AppColors.error, size: 20),
+                        const Icon(
+                          Icons.logout_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
                         const SizedBox(width: 8),
-                        Text('Keluar Akun Ini',
-                            style:
-                            _text(13, FontWeight.w600, AppColors.error)),
+                        Text(
+                          'Keluar Akun Ini',
+                          style: _text(13, FontWeight.w600, Colors.white),
+                        ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
                 Center(
-                  child: Text('Skinly v1.0.0',
-                      style: _text(11, FontWeight.w400, _Palette.inkSoft)),
+                  child: Text(
+                    'Skinly v1.0.0',
+                    style: _text(11, FontWeight.w400, _Palette.inkSoft),
+                  ),
                 ),
               ],
             ),
@@ -345,7 +369,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: _text(
-                                          17, FontWeight.w700, Colors.white),
+                                        17,
+                                        FontWeight.w700,
+                                        Colors.white,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 6),
@@ -353,15 +380,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     onTap: () => _comingSoon('Edit profil'),
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 3),
+                                        horizontal: 12,
+                                        vertical: 3,
+                                      ),
                                       decoration: BoxDecoration(
                                         color: Colors.white,
-                                        borderRadius:
-                                        BorderRadius.circular(12),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
-                                      child: Text('Edit',
-                                          style: _text(10, FontWeight.w600,
-                                              _Palette.tealDark)),
+                                      child: Text(
+                                        'Edit',
+                                        style: _text(
+                                          10,
+                                          FontWeight.w600,
+                                          _Palette.tealDark,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -371,18 +404,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: _text(
-                                    10, FontWeight.w400, Colors.white70),
+                                  10,
+                                  FontWeight.w400,
+                                  Colors.white70,
+                                ),
                               ),
                               const SizedBox(height: 8),
                               Row(
                                 children: [
                                   Expanded(
-                                      child: _statChip(
-                                          'Jenis kulit', _latestSkinType)),
+                                    child: _statChip(
+                                      'Jenis kulit',
+                                      _latestSkinType,
+                                    ),
+                                  ),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                      child:
-                                      _statChip('Total scan', _scanCount)),
+                                    child: _statChip('Total scan', _scanCount),
+                                  ),
                                 ],
                               ),
                             ],
@@ -435,8 +474,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white, width: 2),
                 ),
-                child: const Icon(Icons.camera_alt_rounded,
-                    color: Colors.white, size: 13),
+                child: const Icon(
+                  Icons.camera_alt_rounded,
+                  color: Colors.white,
+                  size: 13,
+                ),
               ),
             ),
           ),
@@ -455,14 +497,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: _text(8, FontWeight.w400, Colors.white70)),
-          Text(value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: _text(12, FontWeight.w700, Colors.white)),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _text(8, FontWeight.w400, Colors.white70),
+          ),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _text(12, FontWeight.w700, Colors.white),
+          ),
         ],
       ),
     );
@@ -526,12 +572,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: _text(10, FontWeight.w400, _Palette.inkSoft)),
+                Text(
+                  label,
+                  style: _text(10, FontWeight.w400, _Palette.inkSoft),
+                ),
                 const SizedBox(height: 1),
-                Text(value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _text(13, FontWeight.w600, _Palette.ink)),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _text(13, FontWeight.w600, _Palette.ink),
+                ),
               ],
             ),
           ),
@@ -564,13 +615,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 children: [
                   Text(title, style: _text(13, FontWeight.w600, _Palette.ink)),
                   const SizedBox(height: 1),
-                  Text(subtitle,
-                      style: _text(10, FontWeight.w400, _Palette.inkSoft)),
+                  Text(
+                    subtitle,
+                    style: _text(10, FontWeight.w400, _Palette.inkSoft),
+                  ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded,
-                color: _Palette.inkSoft, size: 22),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: _Palette.inkSoft,
+              size: 22,
+            ),
           ],
         ),
       ),
