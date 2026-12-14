@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/skinly_dialog.dart';
 import '../../../core/widgets/skinly_mascot.dart';
 import '../../../core/widgets/user_avatar.dart';
@@ -25,16 +26,17 @@ class _Palette {
   static const inkSoft = Color(0xFF6B7A90);
 }
 
-const _fontFamily = 'Poppins';
-
-TextStyle _text(double size, FontWeight weight, Color color, {double? height}) =>
-    TextStyle(
-      fontFamily: _fontFamily,
-      fontSize: size,
-      fontWeight: weight,
-      color: color,
-      height: height,
-    );
+TextStyle _text(
+    double size,
+    FontWeight weight,
+    Color color, {
+      double? height,
+    }) => AppTextStyles.poppins(
+  fontSize: size,
+  fontWeight: weight,
+  color: color,
+  height: height,
+);
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -367,27 +369,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.logoutButton,
                       borderRadius: BorderRadius.circular(26),
-                      border: Border.all(color: AppColors.error, width: 1.5),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.logout_rounded,
-                            color: AppColors.error, size: 20),
+                        const Icon(
+                          Icons.logout_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
                         const SizedBox(width: 8),
-                        Text('Keluar Akun Ini',
-                            style:
-                            _text(13, FontWeight.w600, AppColors.error)),
+                        Text(
+                          'Keluar Akun Ini',
+                          style: _text(13, FontWeight.w600, Colors.white),
+                        ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
                 Center(
-                  child: Text('Skinly v1.0.0',
-                      style: _text(11, FontWeight.w400, _Palette.inkSoft)),
+                  child: Text(
+                    'Skinly v1.0.0',
+                    style: _text(11, FontWeight.w400, _Palette.inkSoft),
+                  ),
                 ),
               ],
             ),
@@ -396,6 +403,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
     );
   }
+
 
   // Ukuran asli card_profile.png (393x252) dan posisi kotak teal di dalamnya.
   // Kalau hasilnya kurang pas, setel angka-angka ini.

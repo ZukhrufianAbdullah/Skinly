@@ -14,6 +14,22 @@ import '../../history/domain/scan_history.dart';
 import '../../profile/presentation/profile_photo_provider.dart';
 
 // ──────────────────────────────────────────────────────────
+// Style teks (Poppins, sama seperti di Profil)
+// ──────────────────────────────────────────────────────────
+
+TextStyle _text(
+    double size,
+    FontWeight weight,
+    Color color, {
+      double? height,
+    }) => AppTextStyles.poppins(
+  fontSize: size,
+  fontWeight: weight,
+  color: color,
+  height: height,
+);
+
+// ──────────────────────────────────────────────────────────
 // Data
 // ──────────────────────────────────────────────────────────
 
@@ -287,23 +303,13 @@ class _Greeting extends StatelessWidget {
             children: [
               Text(
                 'Halo,',
-                style: AppTextStyles.bodyLarge.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 17,
-                  height: 1.1,
-                ),
+                style: _text(17, FontWeight.w600, AppColors.primary, height: 1.1),
               ),
               Text(
                 '$name 👋',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.bodyLarge.copyWith(
-                  color: AppColors.textDark,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 21,
-                  height: 1.2,
-                ),
+                style: _text(21, FontWeight.w700, AppColors.textDark, height: 1.2),
               ),
             ],
           ),
@@ -379,18 +385,11 @@ class _LastScanCard extends StatelessWidget {
                   item.skinTypeLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.bodyLarge.copyWith(
-                    color: AppColors.textDark,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 17,
-                  ),
+                  style: _text(17, FontWeight.w700, AppColors.textDark),
                 ),
                 Text(
                   'Scan Terakhir: ${_date(item.createdAt)}',
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: AppColors.textSecondary,
-                    fontSize: 10,
-                  ),
+                  style: _text(10, FontWeight.w400, AppColors.textSecondary),
                 ),
               ],
             ),
@@ -451,11 +450,8 @@ class _ScanBanner extends StatelessWidget {
                           children: [
                             Text(
                               'Yuk,',
-                              style: AppTextStyles.displaySmall.copyWith(
-                                color: AppColors.white,
-                                fontSize: 22,
-                                height: 1.1,
-                              ),
+                              style: _text(22, FontWeight.w700, AppColors.white,
+                                  height: 1.1),
                             ),
                             const SizedBox(width: 2),
                             const Icon(Icons.auto_awesome_rounded,
@@ -464,19 +460,13 @@ class _ScanBanner extends StatelessWidget {
                         ),
                         Text(
                           'kenali kulitmu!',
-                          style: AppTextStyles.displaySmall.copyWith(
-                            color: AppColors.white,
-                            fontSize: 22,
-                            height: 1.1,
-                          ),
+                          style: _text(22, FontWeight.w700, AppColors.white,
+                              height: 1.1),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           'Foto wajahmu, hasil dalam hitungan detik',
-                          style: AppTextStyles.labelSmall.copyWith(
-                            color: AppColors.white,
-                            fontSize: 9.5,
-                          ),
+                          style: _text(9.5, FontWeight.w400, AppColors.white),
                         ),
                         const SizedBox(height: 10),
                         Semantics(
@@ -496,11 +486,8 @@ class _ScanBanner extends StatelessWidget {
                                   children: [
                                     Text(
                                       'Mulai',
-                                      style: AppTextStyles.labelLarge.copyWith(
-                                        color: AppColors.textDark,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 12,
-                                      ),
+                                      style: _text(
+                                          12, FontWeight.w700, AppColors.textDark),
                                     ),
                                     const SizedBox(width: 6),
                                     const Icon(Icons.arrow_forward_rounded,
@@ -540,11 +527,7 @@ class _SectionHeader extends StatelessWidget {
       children: [
         Text(
           title,
-          style: AppTextStyles.bodyLarge.copyWith(
-            color: AppColors.textDark,
-            fontWeight: FontWeight.w700,
-            fontSize: 16,
-          ),
+          style: _text(16, FontWeight.w700, AppColors.textDark),
         ),
         if (onSeeAll != null)
           GestureDetector(
@@ -554,10 +537,7 @@ class _SectionHeader extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Text(
                 'Lihat Semua',
-                style: AppTextStyles.labelSmall.copyWith(
-                  color: AppColors.textLight,
-                  fontSize: 12,
-                ),
+                style: _text(12, FontWeight.w400, AppColors.textLight),
               ),
             ),
           ),
@@ -614,22 +594,14 @@ class _SkinTypeCard extends StatelessWidget {
                 item.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.bodyLarge.copyWith(
-                  color: item.textColor,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
+                style: _text(14, FontWeight.w700, item.textColor),
               ),
               const SizedBox(height: 2),
               Text(
                 item.description,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.labelSmall.copyWith(
-                  color: item.textColor,
-                  fontSize: 9.5,
-                  height: 1.3,
-                ),
+                style: _text(9.5, FontWeight.w400, item.textColor, height: 1.3),
               ),
               const Spacer(),
               _PinkPill(label: 'Lebih Lengkap', onTap: onTap),
@@ -720,12 +692,8 @@ class _TipCard extends StatelessWidget {
                         title,
                         maxLines: 4,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.bodyMedium.copyWith(
-                          color: AppColors.textDark,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
-                          height: 1.3,
-                        ),
+                        style: _text(12.5, FontWeight.w700, AppColors.textDark,
+                            height: 1.3),
                       ),
                     ),
                     // Tombol ramping: lebarnya mengikuti teks, tidak penuh.
@@ -762,11 +730,7 @@ class _PinkPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textStyle = AppTextStyles.labelSmall.copyWith(
-      color: AppColors.white,
-      fontWeight: FontWeight.w700,
-      fontSize: 10.5,
-    );
+    final textStyle = _text(10.5, FontWeight.w700, AppColors.white);
 
     if (compact) {
       return Material(

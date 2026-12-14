@@ -17,8 +17,11 @@ void main() async {
   await GoogleFonts.pendingFonts([
     GoogleFonts.fredoka(fontWeight: FontWeight.w500),
     GoogleFonts.fredoka(fontWeight: FontWeight.w600),
+    GoogleFonts.poppins(fontWeight: FontWeight.w300),
     GoogleFonts.poppins(fontWeight: FontWeight.w400),
     GoogleFonts.poppins(fontWeight: FontWeight.w500),
+    GoogleFonts.poppins(fontWeight: FontWeight.w600),
+    GoogleFonts.poppins(fontWeight: FontWeight.w700),
   ]);
 
   // Kunci orientasi ke Portrait untuk kenyamanan pemindaian wajah

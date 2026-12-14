@@ -75,6 +75,24 @@ class AppTextStyles {
   // POPPINS – teks isi, label, deskripsi
   // ──────────────────────────────────────────
 
+  /// Gaya Poppins kustom untuk layar yang membutuhkan ukuran khusus
+  /// (mis. Riwayat & Profil) agar font tetap konsisten dan weight-nya
+  /// ikut dimuat oleh google_fonts.
+  static TextStyle poppins({
+    double? fontSize,
+    FontWeight fontWeight = FontWeight.w400,
+    Color? color,
+    double? height,
+    double? letterSpacing,
+  }) =>
+      GoogleFonts.poppins(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+        height: height,
+        letterSpacing: letterSpacing,
+      );
+
   /// Body besar (16px Regular)
   static TextStyle get bodyLarge => GoogleFonts.poppins(
         fontSize: 16,

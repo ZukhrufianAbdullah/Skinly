@@ -61,6 +61,7 @@ class AppColors {
   static const Color warning = Color(0xFFFF9800);
   static const Color error = Color(0xFFE53935);
   static const Color info = Color(0xFF2196F3);
+  static const Color logoutButton = Color(0xFFE65E75); // latar tombol keluar akun
 
   // ──────────────────────────────────────────
   // Skin type (bar progress & chip)
