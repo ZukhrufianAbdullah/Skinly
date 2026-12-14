@@ -3,8 +3,9 @@
 // - Belum pernah scan  : sapaan → banner → jenis kulit → tips
 // - Sudah pernah scan  : sapaan → KARTU HASIL SCAN TERAKHIR → banner → ...
 //
-// Catatan: tombol "Lebih Lengkap" di kartu artikel membuka link artikel di
-// browser (butuh package url_launcher di pubspec.yaml).
+// Catatan: kartu "Tips & Edukasi" memakai daftar tetap (_tips) di bawah.
+// Tombol "Lebih Lengkap" membuka link artikelnya di browser
+// (butuh package url_launcher di pubspec.yaml).
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,8 +17,6 @@ import '../../../core/widgets/skinly_mascot.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../history/data/history_repository.dart';
 import '../../history/domain/scan_history.dart';
-import '../../knowledge/data/knowledge_repository.dart';
-import '../../knowledge/domain/article.dart';
 
 // ──────────────────────────────────────────────────────────
 // Data
@@ -31,12 +30,6 @@ final lastScanProvider = FutureProvider.autoDispose<ScanHistoryItem?>((ref) asyn
   } catch (_) {
     return null;
   }
-});
-
-/// 4 artikel terbaru untuk bagian "Tips & Edukasi".
-final homeArticlesProvider = FutureProvider.autoDispose<List<Article>>((ref) async {
-  final list = await KnowledgeRepository().getArticles();
-  return list.items.take(4).toList();
 });
 
 class _SkinTypeItem {
@@ -86,41 +79,48 @@ const _skinTypes = <_SkinTypeItem>[
   ),
 ];
 
-// Warna cadangan kartu artikel (biru muda seperti di Figma)
-const _articleCardColor = Color(0xFFD6E6FB);
+// Warna cadangan kartu tips (biru muda seperti di Figma)
+const _tipCardColor = Color(0xFFD6E6FB);
 
-/// Mengambil link artikel dari model Article.
-/// Dicoba beberapa nama field umum karena model Article tidak terlihat di sini.
-/// Kalau field-nya beda, tambahkan/ubah di sini.
-String? _articleUrl(Article a) {
-  final d = a as dynamic;
-  try {
-    final v = d.url;
-    if (v is String && v.trim().isNotEmpty) return v.trim();
-  } catch (_) {}
-  try {
-    final v = d.link;
-    if (v is String && v.trim().isNotEmpty) return v.trim();
-  } catch (_) {}
-  try {
-    final v = d.sourceUrl;
-    if (v is String && v.trim().isNotEmpty) return v.trim();
-  } catch (_) {}
-  return null;
+/// Satu kartu "Tips & Edukasi": judul + link yang dibuka saat "Lebih Lengkap".
+class _TipItem {
+  final String title;
+  final String url;
+  const _TipItem(this.title, this.url);
 }
 
-/// Buka link artikel di browser. Kalau tidak ada link, buka halaman
-/// detail artikel di dalam aplikasi sebagai cadangan.
-Future<void> _openArticle(BuildContext context, Article article) async {
-  final raw = _articleUrl(article);
-  final uri = raw == null ? null : Uri.tryParse(raw);
+/// Daftar tips. Ubah judul atau link di sini.
+/// Urutan menentukan gambar latar: card_tips1.png sampai card_tips4.png.
+const _tips = <_TipItem>[
+  _TipItem(
+    '10 Tips Merawat Kulit dengan Cara Alami',
+    'https://hellosehat.com/penyakit-kulit/perawatan-kulit/tips-menjaga-kesehatan-kulit/',
+  ),
+  _TipItem(
+    'Eksfoliasi wajah',
+    'https://www.wardahbeauty.com/id/news/apa-itu-eksfoliasi-wajah-dan-cara-melakukannya',
+  ),
+  _TipItem(
+    'Makanan sehat agar kulit glowing',
+    'https://www.halodoc.com/artikel/pentingnya-konsumsi-makanan-sehat-agar-kulit-glowing?srsltid=AY6E962ifw_K4Qxx2SDMSUv7Vr8VgEIf0s4_oIM2_fCjFMjhuyjd1j6A',
+  ),
+  _TipItem(
+    'Mengenal Peran Penting Perdoski Bagi Kesehatan Kulit Kita',
+    'https://www.halodoc.com/artikel/mengenal-peran-penting-perdoski-bagi-kesehatan-kulit-kita?srsltid=AY6E9608DtE3Bw-bwdBjAS1BSVUYHw4cg40WcM9xTaL6TKCUYchOuCq7',
+  ),
+];
 
-  if (uri == null || !uri.hasScheme) {
-    context.push('/knowledge/${article.id}');
-    return;
+/// Buka link di browser. Kalau gagal, tampilkan pesan.
+Future<void> _openUrl(BuildContext context, String url) async {
+  final uri = Uri.tryParse(url);
+  var ok = false;
+  if (uri != null && uri.hasScheme) {
+    try {
+      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('[Home] Gagal membuka $url: $e');
+    }
   }
-
-  final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!ok && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Link artikel tidak bisa dibuka.')),
@@ -137,7 +137,6 @@ class HomeScreen extends ConsumerWidget {
 
   Future<void> _refresh(WidgetRef ref) async {
     ref.invalidate(lastScanProvider);
-    ref.invalidate(homeArticlesProvider);
     await ref.read(lastScanProvider.future);
   }
 
@@ -227,7 +226,7 @@ class HomeScreen extends ConsumerWidget {
 
                     const _Pad(child: _SectionHeader(title: 'Tips & Edukasi')),
                     const SizedBox(height: 12),
-                    const _Pad(child: _ArticleGrid()),
+                    const _Pad(child: _TipsGrid()),
                   ],
                 ),
               ),
@@ -621,48 +620,13 @@ class _SkinTypeCard extends StatelessWidget {
 }
 
 // ──────────────────────────────────────────────────────────
-// Grid artikel "Tips & Edukasi" (dari API)
+// Grid "Tips & Edukasi": 4 kartu tetap, tombol membuka link artikel
 // ──────────────────────────────────────────────────────────
-class _ArticleGrid extends ConsumerWidget {
-  const _ArticleGrid();
+class _TipsGrid extends StatelessWidget {
+  const _TipsGrid();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(homeArticlesProvider);
-
-    return async.when(
-      loading: () => _grid(
-        List.generate(
-          4,
-              (_) => Container(
-            decoration: BoxDecoration(
-              color: _articleCardColor.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(18),
-            ),
-          ),
-        ),
-      ),
-      error: (_, __) => const _Message(
-        text: 'Artikel belum bisa dimuat. Tarik layar ke bawah untuk coba lagi.',
-      ),
-      data: (articles) {
-        if (articles.isEmpty) {
-          return const _Message(text: 'Belum ada artikel.');
-        }
-        return _grid([
-          for (var i = 0; i < articles.length; i++)
-            _ArticleCard(
-              article: articles[i],
-              index: i, // menentukan card_tips1..4.png
-              // "Lebih Lengkap" membuka link artikel di browser.
-              onTap: () => _openArticle(context, articles[i]),
-            ),
-        ]);
-      },
-    );
-  }
-
-  Widget _grid(List<Widget> children) {
+  Widget build(BuildContext context) {
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
@@ -670,17 +634,24 @@ class _ArticleGrid extends ConsumerWidget {
       mainAxisSpacing: 12,
       crossAxisSpacing: 12,
       childAspectRatio: 1.32,
-      children: children,
+      children: [
+        for (var i = 0; i < _tips.length; i++)
+          _TipCard(
+            title: _tips[i].title,
+            index: i, // menentukan card_tips1..4.png
+            onTap: () => _openUrl(context, _tips[i].url),
+          ),
+      ],
     );
   }
 }
 
-class _ArticleCard extends StatelessWidget {
-  final Article article;
+class _TipCard extends StatelessWidget {
+  final String title;
   final int index; // 0..3 → card_tips1..4.png
   final VoidCallback onTap;
-  const _ArticleCard({
-    required this.article,
+  const _TipCard({
+    required this.title,
     required this.index,
     required this.onTap,
   });
@@ -691,13 +662,13 @@ class _ArticleCard extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: article.title,
+      label: title,
       child: GestureDetector(
         onTap: onTap,
         child: Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: _articleCardColor, // cadangan kalau gambar belum ada
+            color: _tipCardColor, // cadangan kalau gambar belum ada
             borderRadius: BorderRadius.circular(18),
           ),
           child: Stack(
@@ -720,7 +691,7 @@ class _ArticleCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        article.title,
+                        title,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.bodyMedium.copyWith(
@@ -731,31 +702,17 @@ class _ArticleCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    _PinkPill(label: 'Lebih Lengkap', onTap: onTap),
+                    // Tombol ramping: lebarnya mengikuti teks, tidak penuh.
+                    _PinkPill(
+                      label: 'Lebih Lengkap',
+                      onTap: onTap,
+                      compact: true,
+                    ),
                   ],
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Message extends StatelessWidget {
-  final String text;
-  const _Message({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      child: Center(
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          style: AppTextStyles.bodySmall.copyWith(color: AppColors.textLight),
         ),
       ),
     );
@@ -768,11 +725,38 @@ class _Message extends StatelessWidget {
 class _PinkPill extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
-  final bool wide; // true = lebar tetap (untuk "Detail"), false = penuh
-  const _PinkPill({required this.label, required this.onTap, this.wide = false});
+  final bool wide; // true = lebar tetap (untuk "Detail")
+  final bool compact; // true = selebar teks saja (untuk kartu tips)
+  const _PinkPill({
+    required this.label,
+    required this.onTap,
+    this.wide = false,
+    this.compact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final textStyle = AppTextStyles.labelSmall.copyWith(
+      color: AppColors.white,
+      fontWeight: FontWeight.w700,
+      fontSize: 10.5,
+    );
+
+    if (compact) {
+      return Material(
+        color: AppColors.accentButton,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+            child: Text(label, style: textStyle),
+          ),
+        ),
+      );
+    }
+
     return Material(
       color: AppColors.accentButton,
       borderRadius: BorderRadius.circular(14),
@@ -783,14 +767,7 @@ class _PinkPill extends StatelessWidget {
           height: 26,
           width: wide ? 74 : double.infinity,
           alignment: Alignment.center,
-          child: Text(
-            label,
-            style: AppTextStyles.labelSmall.copyWith(
-              color: AppColors.white,
-              fontWeight: FontWeight.w700,
-              fontSize: 10.5,
-            ),
-          ),
+          child: Text(label, style: textStyle),
         ),
       ),
     );

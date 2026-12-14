@@ -3,9 +3,11 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/skinly_button.dart';
 import '../data/knowledge_repository.dart';
 import '../domain/article.dart';
 import 'skin_type_knowledge_data.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class KnowledgeScreen extends StatefulWidget {
   const KnowledgeScreen({super.key});
@@ -115,9 +117,9 @@ class _KnowledgeScreenState extends State<KnowledgeScreen> {
                       )
                           .animate()
                           .fadeIn(
-                            delay: Duration(milliseconds: 100 + i * 70),
-                            duration: 320.ms,
-                          )
+                        delay: Duration(milliseconds: 100 + i * 70),
+                        duration: 320.ms,
+                      )
                           .slideY(begin: 0.06, end: 0),
                   ],
                 ),
@@ -141,16 +143,20 @@ class _SkinTypeKnowledgeCard extends StatelessWidget {
     required this.onTap,
   });
 
+  // Foto lebih kecil mengikuti Figma (~36% lebar kartu)
+  static const double _imgW = 124;
+  static const double _imgH = 84;
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: config.cardColor,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: config.cardColor.withValues(alpha: 0.35),
+            color: config.cardColor.withValues(alpha: 0.30),
             blurRadius: 12,
             offset: const Offset(0, 5),
           ),
@@ -165,12 +171,10 @@ class _SkinTypeKnowledgeCard extends StatelessWidget {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: CustomPaint(
-                    painter: _FacetOverlayPainter(),
-                  ),
+                  child: CustomPaint(painter: _FacetOverlayPainter()),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -179,50 +183,43 @@ class _SkinTypeKnowledgeCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              config.title,
-                              style: AppTextStyles.headlineMedium.copyWith(
-                                color: AppColors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                height: 1.15,
+                            // Judul selalu satu baris (mengecil otomatis bila sempit)
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                config.title,
+                                maxLines: 1,
+                                style: AppTextStyles.headlineMedium.copyWith(
+                                  color: AppColors.white,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.15,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 4),
                             Text(
                               description,
-                              maxLines: 3,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.white.withValues(alpha: 0.92),
-                                fontSize: 11,
-                                height: 1.35,
+                                color: AppColors.white.withValues(alpha: 0.95),
+                                fontSize: 10,
+                                height: 1.4,
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: kCtaPinkColor,
-                                borderRadius: BorderRadius.circular(20),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.12),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Text(
-                                'Lebih Lengkap',
-                                style: AppTextStyles.labelSmall.copyWith(
-                                  color: AppColors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            const SizedBox(height: 10),
+                            // Tombol tipis memakai komponen SkinlyButton
+                            SkinlyButton(
+                              text: 'Lebih Lengkap',
+                              onPressed: onTap,
+                              width: 108,
+                              height: 24,
+                              fontSize: 10,
+                              padding: EdgeInsets.zero,
+                              textStyle: GoogleFonts.poppins(
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
@@ -231,20 +228,21 @@ class _SkinTypeKnowledgeCard extends StatelessWidget {
                       const SizedBox(width: 12),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: Image.asset(
-                          config.imageAsset,
-                          width: 112,
-                          height: 88,
-                          fit: BoxFit.cover,
-                          semanticLabel: config.title,
-                          errorBuilder: (_, _, _) => Container(
-                            width: 112,
-                            height: 88,
-                            color: AppColors.white.withValues(alpha: 0.25),
-                            child: const Icon(
-                              Icons.face_retouching_natural_rounded,
-                              color: AppColors.white,
-                              size: 36,
+                        child: SizedBox(
+                          width: _imgW,
+                          height: _imgH,
+                          child: Image.asset(
+                            config.imageAsset,
+                            fit: BoxFit.cover,
+                            semanticLabel: config.title,
+                            errorBuilder: (_, __, ___) => Container(
+                              color: AppColors.white.withValues(alpha: 0.25),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.face_retouching_natural_rounded,
+                                color: AppColors.white,
+                                size: 36,
+                              ),
                             ),
                           ),
                         ),
@@ -260,7 +258,6 @@ class _SkinTypeKnowledgeCard extends StatelessWidget {
     );
   }
 }
-
 /// Efek bidang geometris halus seperti pada desain kartu Figma.
 class _FacetOverlayPainter extends CustomPainter {
   @override

@@ -61,7 +61,7 @@ void main() {
     test('ScanResult parses response correctly', () {
       final json = {
         'id': 10,
-        'image_url': '/static/uploads/face.jpg',
+        'image_url': '/static/uploads/face.png',
         'skin_type': 'oily',
         'confidence': 0.92,
         'probabilities': {

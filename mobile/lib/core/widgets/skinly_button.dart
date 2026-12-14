@@ -18,7 +18,9 @@ class SkinlyButton extends StatefulWidget {
   final Widget? icon;
   final double? width;
   final double height;
+  final double? fontSize;
   final EdgeInsetsGeometry padding;
+  final TextStyle? textStyle;
 
   const SkinlyButton({
     super.key,
@@ -29,6 +31,8 @@ class SkinlyButton extends StatefulWidget {
     this.icon,
     this.width,
     this.height = 52.0,
+    this.fontSize,
+    this.textStyle,
     this.padding = const EdgeInsets.symmetric(horizontal: 24),
   });
 
@@ -36,7 +40,8 @@ class SkinlyButton extends StatefulWidget {
   State<SkinlyButton> createState() => _SkinlyButtonState();
 }
 
-class _SkinlyButtonState extends State<SkinlyButton> with SingleTickerProviderStateMixin {
+class _SkinlyButtonState extends State<SkinlyButton>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
 
@@ -82,7 +87,7 @@ class _SkinlyButtonState extends State<SkinlyButton> with SingleTickerProviderSt
       case SkinlyButtonVariant.primaryPink:
         return AppColors.accentButton; // #F76A9B
       case SkinlyButtonVariant.primaryTeal:
-        return AppColors.primaryDark;   // #327E76
+        return AppColors.primaryDark; // #327E76
       case SkinlyButtonVariant.secondary:
         return AppColors.primaryBackground;
       case SkinlyButtonVariant.outline:
@@ -109,7 +114,9 @@ class _SkinlyButtonState extends State<SkinlyButton> with SingleTickerProviderSt
   Border? _getBorder() {
     if (widget.variant == SkinlyButtonVariant.outline) {
       return Border.all(
-        color: widget.onPressed != null ? AppColors.primaryDark : AppColors.neutral300,
+        color: widget.onPressed != null
+            ? AppColors.primaryDark
+            : AppColors.neutral300,
         width: 1.5,
       );
     }
@@ -169,29 +176,30 @@ class _SkinlyButtonState extends State<SkinlyButton> with SingleTickerProviderSt
           alignment: Alignment.center,
           child: widget.isLoading
               ? SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    valueColor: AlwaysStoppedAnimation<Color>(_getTextColor()),
-                  ),
-                )
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.5,
+              valueColor: AlwaysStoppedAnimation<Color>(_getTextColor()),
+            ),
+          )
               : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (widget.icon != null) ...[
-                      widget.icon!,
-                      const SizedBox(width: 8),
-                    ],
-                    Text(
-                      widget.text,
-                      style: AppTextStyles.button.copyWith(
-                        color: _getTextColor(),
-                      ),
-                    ),
-                  ],
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (widget.icon != null) ...[
+                widget.icon!,
+                const SizedBox(width: 8),
+              ],
+              Text(
+                widget.text,
+                style: (widget.textStyle ?? AppTextStyles.button).copyWith(
+                  color: _getTextColor(),
+                  fontSize: widget.fontSize,
                 ),
+              ),
+            ],
+          ),
         ),
       ),
     );

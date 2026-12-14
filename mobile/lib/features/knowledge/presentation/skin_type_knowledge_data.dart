@@ -65,7 +65,7 @@ const List<SkinTypeKnowledgeConfig> kSkinTypeConfigs = [
     badgeText: 'dry',
     cardColor: Color(0xFF5B8EE2),
     badgeTextColor: Color(0xFF5B8EE2),
-    imageAsset: 'assets/images/skin_dry.jpg',
+    imageAsset: 'assets/images/skin_dry.png',
     defaultDescription:
         'Kulit kering terjadi ketika kulit tidak menghasilkan cukup sebum atau kehilangan kelembapan terlalu cepat. Fokus perawatannya adalah hidrasi berlapis dan memperkuat skin barrier.',
     ciriCiri: [
@@ -119,7 +119,7 @@ const List<SkinTypeKnowledgeConfig> kSkinTypeConfigs = [
     badgeText: 'oily',
     cardColor: Color(0xFF6BC8BE),
     badgeTextColor: Color(0xFF4CA89E),
-    imageAsset: 'assets/images/skin_oily.jpg',
+    imageAsset: 'assets/images/skin_oily.png',
     defaultDescription:
         'Kulit berminyak dipicu kelenjar sebaceous yang terlalu aktif menghasilkan sebum berlebih. Wajah tampak mengkilap terutama di T-zone dan rentan pori tersumbat.',
     ciriCiri: [
@@ -173,7 +173,7 @@ const List<SkinTypeKnowledgeConfig> kSkinTypeConfigs = [
     badgeText: 'Normal',
     cardColor: Color(0xFFA8CAFB),
     badgeTextColor: Color(0xFF5A8BE0),
-    imageAsset: 'assets/images/skin_normal.jpg',
+    imageAsset: 'assets/images/skin_normal.png',
     defaultDescription:
         'Kulit normal memiliki keseimbangan sebum dan kelembapan yang baik, pori-pori kecil, tekstur halus, serta jarang mengalami jerawat atau iritasi.',
     ciriCiri: [
@@ -227,7 +227,7 @@ const List<SkinTypeKnowledgeConfig> kSkinTypeConfigs = [
     badgeText: 'Combination',
     cardColor: Color(0xFFF4CE99),
     badgeTextColor: Color(0xFFF26D9B),
-    imageAsset: 'assets/images/skin_combination.jpg',
+    imageAsset: 'assets/images/skin_combination.png',
     defaultDescription:
         'Kulit kombinasi memiliki dua kondisi sekaligus: area T-zone (dahi, hidung, dagu) cenderung berminyak, sedangkan area pipi terasa normal hingga kering.',
     ciriCiri: [

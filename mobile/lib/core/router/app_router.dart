@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/splash/presentation/splash_screen.dart';
@@ -8,6 +9,7 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/scan/presentation/scan_screen.dart';
 import '../../features/scan/presentation/scan_example_screen.dart';
 import '../../features/result/presentation/result_screen.dart';
+import '../../features/result/presentation/result_preview_data.dart';
 import '../../features/history/presentation/history_screen.dart';
 import '../../features/history/presentation/history_detail_screen.dart';
 import '../../features/history/domain/scan_history.dart';
@@ -118,7 +120,9 @@ GoRouter buildRouter() {
                 pageBuilder: (context, state) => buildPageTransition(
                   context: context,
                   state: state,
-                  child: ArticleDetailScreen(articleId: state.pathParameters['id']!),
+                  child: ArticleDetailScreen(
+                    articleId: state.pathParameters['id']!,
+                  ),
                 ),
               ),
             ],
@@ -156,7 +160,11 @@ GoRouter buildRouter() {
           return buildPageTransition(
             context: context,
             state: state,
-            child: ResultScreen(analysisData: extra ?? {}),
+            child: ResultScreen(
+              // Saat dibuka langsung (tanpa scan), pakai data contoh di mode debug
+              analysisData: extra ??
+                  (kDebugMode ? {'result': dummyScanResult()} : {}),
+            ),
           );
         },
       ),

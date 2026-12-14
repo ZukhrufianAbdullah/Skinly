@@ -17,7 +17,7 @@ class ScanRepository {
   /// Menerima bytes (bukan `File`) agar kompatibel di Android maupun web.
   Future<ScanResult> analyze(
     Uint8List originalBytes, {
-    String filename = 'upload.jpg',
+    String filename = 'upload.png',
   }) async {
     // Kompres gambar sebelum upload (sisi terpanjang maks 1280px).
     // Jika kompresi tidak tersedia di platform tertentu, pakai bytes asli.
@@ -37,7 +37,7 @@ class ScanRepository {
     final formData = FormData.fromMap({
       'image': MultipartFile.fromBytes(
         bytes,
-        filename: filename.isEmpty ? 'upload.jpg' : filename,
+        filename: filename.isEmpty ? 'upload.png' : filename,
       ),
     });
 
@@ -64,7 +64,7 @@ class ScanRepository {
         // menggagalkan proses simpan riwayat.
         try {
           final uploadForm = FormData.fromMap({
-            'image': MultipartFile.fromBytes(imageBytes, filename: 'scan.jpg'),
+            'image': MultipartFile.fromBytes(imageBytes, filename: 'scan.png'),
           });
           final uploadResponse = await _dio.post(
             '/api/v1/scans/upload-image',
