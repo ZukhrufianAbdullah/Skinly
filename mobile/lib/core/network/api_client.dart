@@ -78,7 +78,14 @@ class ApiClient {
         // Tangani 401 Unauthorized (abaikan jika berasal dari endpoint login/register)
         if (error.response?.statusCode == 401) {
           final path = error.requestOptions.path;
-          if (!path.contains('/auth/login') && !path.contains('/auth/register')) {
+          final isAuthCheck = path.contains('/auth/login') ||
+              path.contains('/auth/register');
+          // 401 dari verifikasi password saat edit profil bukan berarti token
+          // expired, jangan sampai membuat user ter-logout.
+          final isPasswordVerification = path.contains('/auth/change-password') ||
+              (path.contains('/auth/me') &&
+                  error.requestOptions.method == 'PATCH');
+          if (!isAuthCheck && !isPasswordVerification) {
             await _authStorage?.clearToken();
             onUnauthorized?.call();
           }

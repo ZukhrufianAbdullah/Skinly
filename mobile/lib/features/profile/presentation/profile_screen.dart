@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/widgets/skinly_button.dart';
 import '../../../core/widgets/skinly_dialog.dart';
 import '../../../core/widgets/skinly_mascot.dart';
+import '../../../core/widgets/skinly_text_field.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../core/router/app_router.dart';
 import '../../auth/presentation/auth_controller.dart';
@@ -193,6 +195,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  // Tombol "Edit" di kartu profil membuka form username / password.
+  Future<void> _showEditSheet(String username) async {
+    final message = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => EditAccountSheet(currentUsername: username),
+    );
+    if (message != null) _snack(message);
+  }
+
   Widget _sheetOption({
     required IconData icon,
     required Color tint,
@@ -295,7 +308,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Profil', style: _text(24, FontWeight.w700, _Palette.ink)),
-                _buildProfileCard(name, email, userPhotoUrl(user), photoBytes),
+                _buildProfileCard(
+                    name, email, username, userPhotoUrl(user), photoBytes),
                 const SizedBox(height: 0),
 
                 _sectionTitle('Akun'),
@@ -403,8 +417,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   // Kartu profil memakai gambar assets/images/card_profile.png sebagai latar.
   // Bintang di gambar sengaja boleh keluar dari kotak teal.
-  Widget _buildProfileCard(
-      String name, String email, String? photoUrl, Uint8List? photoBytes) {
+  Widget _buildProfileCard(String name, String email, String username,
+      String? photoUrl, Uint8List? photoBytes) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 30),
       child: LayoutBuilder(
@@ -472,7 +486,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   ),
                                   const SizedBox(width: 6),
                                   GestureDetector(
-                                    onTap: _showPhotoSheet,
+                                    onTap: () => _showEditSheet(username),
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 12, vertical: 3),
@@ -696,6 +710,377 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 color: _Palette.inkSoft, size: 22),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Form edit akun: username dan password.
+/// Dipakai oleh tombol "Edit" di kartu profil.
+class EditAccountSheet extends ConsumerStatefulWidget {
+  final String currentUsername;
+
+  const EditAccountSheet({super.key, required this.currentUsername});
+
+  @override
+  ConsumerState<EditAccountSheet> createState() => _EditAccountSheetState();
+}
+
+class _EditAccountSheetState extends ConsumerState<EditAccountSheet> {
+  // 0 = username, 1 = password
+  int _tab = 0;
+  bool _saving = false;
+  String? _formError;
+
+  final _usernameController = TextEditingController();
+  final _currentPasswordController = TextEditingController();
+  final _newPasswordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+
+  String? _usernameError;
+  String? _currentPasswordError;
+  String? _newPasswordError;
+  String? _confirmPasswordError;
+
+  @override
+  void initState() {
+    super.initState();
+    _usernameController.text = widget.currentUsername;
+  }
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _currentPasswordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
+
+  void _switchTab(int tab) {
+    setState(() {
+      _tab = tab;
+      _formError = null;
+      _usernameError = null;
+      _currentPasswordError = null;
+      _newPasswordError = null;
+      _confirmPasswordError = null;
+    });
+  }
+
+  Future<void> _submit() async {
+    final notifier = ref.read(authControllerProvider.notifier);
+
+    if (_tab == 0) {
+      final username = _usernameController.text.trim().toLowerCase();
+      final currentPassword = _currentPasswordController.text;
+
+      String? usernameError;
+      String? currentError;
+      if (username.isEmpty) {
+        usernameError = 'Username tidak boleh kosong.';
+      } else if (username.length < 4) {
+        usernameError = 'Username minimal 4 karakter.';
+      } else if (username.length > 50) {
+        usernameError = 'Username maksimal 50 karakter.';
+      } else if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(username)) {
+        usernameError = 'Hanya huruf, angka, dan underscore yang diperbolehkan.';
+      } else if (username == widget.currentUsername.toLowerCase()) {
+        usernameError = 'Username belum diubah.';
+      }
+      if (currentPassword.isEmpty) {
+        currentError = 'Password saat ini wajib diisi.';
+      }
+
+      setState(() {
+        _usernameError = usernameError;
+        _currentPasswordError = currentError;
+        _formError = null;
+      });
+      if (usernameError != null || currentError != null) return;
+
+      setState(() => _saving = true);
+      final ok = await notifier.updateProfile(
+        username: username,
+        currentPassword: currentPassword,
+      );
+      if (!mounted) return;
+      setState(() => _saving = false);
+      if (ok) {
+        Navigator.pop(context, 'Username berhasil diperbarui.');
+      } else {
+        setState(() => _formError =
+            ref.read(authControllerProvider).errorMessage ??
+                'Gagal memperbarui username. Coba lagi.');
+      }
+      return;
+    }
+
+    final currentPassword = _currentPasswordController.text;
+    final newPassword = _newPasswordController.text;
+    final confirmPassword = _confirmPasswordController.text;
+
+    String? currentError;
+    String? newError;
+    String? confirmError;
+    if (currentPassword.isEmpty) {
+      currentError = 'Password saat ini wajib diisi.';
+    }
+    if (newPassword.isEmpty) {
+      newError = 'Password baru wajib diisi.';
+    } else if (newPassword.length < 8) {
+      newError = 'Password baru minimal 8 karakter.';
+    }
+    if (confirmPassword.isEmpty) {
+      confirmError = 'Ulangi password baru.';
+    } else if (confirmPassword != newPassword) {
+      confirmError = 'Konfirmasi password tidak cocok.';
+    }
+
+    setState(() {
+      _currentPasswordError = currentError;
+      _newPasswordError = newError;
+      _confirmPasswordError = confirmError;
+      _formError = null;
+    });
+    if (currentError != null || newError != null || confirmError != null) {
+      return;
+    }
+
+    setState(() => _saving = true);
+    final ok = await notifier.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) {
+      Navigator.pop(context, 'Password berhasil diperbarui.');
+    } else {
+      setState(() => _formError =
+          ref.read(authControllerProvider).errorMessage ??
+              'Gagal memperbarui password. Coba lagi.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: _Palette.inkSoft.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child:
+                          Text('Edit Akun', style: _text(20, FontWeight.w700, _Palette.ink)),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded),
+                      color: _Palette.inkSoft,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Ubah username atau password akun Skinly-mu. Password saat ini diperlukan untuk verifikasi.',
+                  style: _text(12, FontWeight.w400, _Palette.inkSoft, height: 1.45),
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: _Palette.background,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _tabButton(
+                          0, Icons.alternate_email_rounded, 'Username'),
+                      ),
+                      Expanded(
+                        child: _tabButton(
+                          1, Icons.lock_outline_rounded, 'Password'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                if (_tab == 0) ...[
+                  _infoHint('Username saat ini', '@${widget.currentUsername}'),
+                  const SizedBox(height: 16),
+                  SkinlyTextField(
+                    controller: _usernameController,
+                    label: 'Username baru',
+                    hintText: 'misalnya skinly_hebat',
+                    prefixIcon: const Icon(Icons.alternate_email_rounded),
+                    errorText: _usernameError,
+                    onChanged: (_) => setState(() => _usernameError = null),
+                  ),
+                  const SizedBox(height: 14),
+                  SkinlyTextField(
+                    controller: _currentPasswordController,
+                    label: 'Password saat ini',
+                    hintText: 'Masukkan password saat ini',
+                    isPassword: true,
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    errorText: _currentPasswordError,
+                    onChanged: (_) =>
+                        setState(() => _currentPasswordError = null),
+                  ),
+                ] else ...[
+                  SkinlyTextField(
+                    controller: _currentPasswordController,
+                    label: 'Password saat ini',
+                    hintText: 'Masukkan password saat ini',
+                    isPassword: true,
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    errorText: _currentPasswordError,
+                    onChanged: (_) =>
+                        setState(() => _currentPasswordError = null),
+                  ),
+                  const SizedBox(height: 14),
+                  SkinlyTextField(
+                    controller: _newPasswordController,
+                    label: 'Password baru',
+                    hintText: 'Minimal 8 karakter',
+                    isPassword: true,
+                    prefixIcon: const Icon(Icons.lock_reset_rounded),
+                    errorText: _newPasswordError,
+                    onChanged: (_) => setState(() => _newPasswordError = null),
+                  ),
+                  const SizedBox(height: 14),
+                  SkinlyTextField(
+                    controller: _confirmPasswordController,
+                    label: 'Ulangi password baru',
+                    hintText: 'Ketik ulang password baru',
+                    isPassword: true,
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    errorText: _confirmPasswordError,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _submit(),
+                    onChanged: (_) =>
+                        setState(() => _confirmPasswordError = null),
+                  ),
+                ],
+                if (_formError != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.error.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.error_outline_rounded,
+                            color: AppColors.error, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(_formError!,
+                              style:
+                                  _text(12, FontWeight.w500, AppColors.error)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                SkinlyButton(
+                  text: _tab == 0 ? 'Simpan Username' : 'Simpan Password',
+                  width: double.infinity,
+                  variant: SkinlyButtonVariant.primaryTeal,
+                  isLoading: _saving,
+                  onPressed: _saving ? null : _submit,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tabButton(int index, IconData icon, String label) {
+    final selected = _tab == index;
+    return InkWell(
+      borderRadius: BorderRadius.circular(13),
+      onTap: () => _switchTab(index),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(13),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: _Palette.blue.withValues(alpha: 0.12),
+                    blurRadius: 8,
+                  )
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon,
+                size: 17,
+                color: selected ? _Palette.tealDark : _Palette.inkSoft),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: _text(
+                13,
+                selected ? FontWeight.w700 : FontWeight.w500,
+                selected ? _Palette.tealDark : _Palette.inkSoft,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _infoHint(String label, String value) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: _Palette.background,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: _text(10, FontWeight.w500, _Palette.inkSoft)),
+          const SizedBox(height: 2),
+          Text(value, style: _text(13, FontWeight.w600, _Palette.ink)),
+        ],
       ),
     );
   }

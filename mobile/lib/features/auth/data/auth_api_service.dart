@@ -51,4 +51,33 @@ class AuthApiService {
     final response = await _dio.get('/api/v1/auth/me');
     return User.fromJson(response.data as Map<String, dynamic>);
   }
+
+  /// Ubah username. Password saat ini dipakai sebagai verifikasi.
+  Future<User> updateMe({
+    required String username,
+    required String currentPassword,
+  }) async {
+    final response = await _dio.patch(
+      '/api/v1/auth/me',
+      data: {
+        'username': username.trim().toLowerCase(),
+        'current_password': currentPassword,
+      },
+    );
+    return User.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// Ubah password setelah verifikasi password saat ini.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _dio.post(
+      '/api/v1/auth/change-password',
+      data: {
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      },
+    );
+  }
 }

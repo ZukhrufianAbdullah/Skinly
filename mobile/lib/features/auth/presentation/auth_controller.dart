@@ -139,6 +139,54 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  /// Ubah username dan perbarui user di state agar Profil langsung ter-update.
+  Future<bool> updateProfile({
+    required String username,
+    required String currentPassword,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final user = await apiService.updateMe(
+        username: username,
+        currentPassword: currentPassword,
+      );
+      state = state.copyWith(
+        isLoading: false,
+        user: user,
+        clearError: true,
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: ApiClient.extractErrorMessage(e),
+      );
+      return false;
+    }
+  }
+
+  /// Ubah password. Username di state tidak berubah.
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      await apiService.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+      state = state.copyWith(isLoading: false, clearError: true);
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: ApiClient.extractErrorMessage(e),
+      );
+      return false;
+    }
+  }
+
   Future<void> logout() async {
     await storage.clearToken();
     state = state.copyWith(clearUser: true, clearError: true);

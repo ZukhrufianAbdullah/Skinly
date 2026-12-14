@@ -51,6 +51,37 @@ class UserLoginRequest(BaseModel):
         return v.strip().lower()
 
 
+class UserUpdateRequest(BaseModel):
+    """Body untuk PATCH /auth/me (ubah username)."""
+
+    username: str = Field(..., min_length=4, max_length=50, description="Username baru")
+    current_password: str = Field(..., min_length=1, description="Password saat ini sebagai verifikasi")
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        v_clean = v.strip().lower()
+        if len(v_clean) < 4:
+            raise ValueError("Username minimal 4 karakter.")
+        if not re.match(r"^[a-zA-Z0-9_]+$", v_clean):
+            raise ValueError("Username hanya boleh berisi huruf, angka, dan underscore (tanpa spasi).")
+        return v_clean
+
+
+class ChangePasswordRequest(BaseModel):
+    """Body untuk POST /auth/change-password."""
+
+    current_password: str = Field(..., min_length=1, description="Password saat ini")
+    new_password: str = Field(..., min_length=8, max_length=100, description="Password baru")
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("Password minimal 8 karakter.")
+        return v
+
+
 class UserResponse(UTCModel):
     id: str
     username: str

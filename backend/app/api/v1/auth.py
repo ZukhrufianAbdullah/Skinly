@@ -1,8 +1,10 @@
 """
 Skinly Backend - Auth Endpoints
-POST /api/v1/auth/register
-POST /api/v1/auth/login
-GET  /api/v1/auth/me
+POST   /api/v1/auth/register
+POST   /api/v1/auth/login
+GET    /api/v1/auth/me
+PATCH  /api/v1/auth/me
+POST   /api/v1/auth/change-password
 """
 import logging
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -14,6 +16,8 @@ from app.models.models import User
 from app.schemas.auth import (
     UserRegisterRequest,
     UserLoginRequest,
+    UserUpdateRequest,
+    ChangePasswordRequest,
     UserResponse,
     TokenResponse,
 )
@@ -125,3 +129,67 @@ def get_me(
 ):
     """Mendapatkan profil pengguna yang sedang login berdasarkan token JWT"""
     return UserResponse.model_validate(current_user)
+
+
+@router.patch(
+    "/me",
+    response_model=UserResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Ubah Username",
+)
+def update_me(
+    data: UserUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Ubah username user saat ini. Password saat ini wajib diverifikasi."""
+    if not verify_password(data.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": {"code": "INVALID_PASSWORD", "message": "Password saat ini salah."}},
+        )
+
+    if data.username == current_user.username:
+        return UserResponse.model_validate(current_user)
+
+    existing = (
+        db.query(User)
+        .filter(User.username == data.username, User.id != current_user.id)
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"error": {"code": "USERNAME_EXISTS", "message": "Username sudah digunakan. Pilih username lain."}},
+        )
+
+    current_user.username = data.username
+    db.commit()
+    db.refresh(current_user)
+
+    logger.info(f"Username diperbarui: id={current_user.id}")
+    return UserResponse.model_validate(current_user)
+
+
+@router.post(
+    "/change-password",
+    status_code=status.HTTP_200_OK,
+    summary="Ubah Password",
+)
+def change_password(
+    data: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Ubah password setelah memverifikasi password saat ini."""
+    if not verify_password(data.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": {"code": "INVALID_PASSWORD", "message": "Password saat ini salah."}},
+        )
+
+    current_user.password_hash = hash_password(data.new_password)
+    db.commit()
+
+    logger.info(f"Password diperbarui: id={current_user.id}")
+    return {"message": "Password berhasil diperbarui."}
