@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
@@ -24,7 +24,7 @@ class _ResultScreenState extends State<ResultScreen>
   bool _saved = false;
 
   ScanResult get result => widget.analysisData['result'] as ScanResult;
-  File? get imageFile => widget.analysisData['imageFile'] as File?;
+  Uint8List? get imageBytes => widget.analysisData['imageBytes'] as Uint8List?;
 
   @override
   void initState() {
@@ -49,7 +49,7 @@ class _ResultScreenState extends State<ResultScreen>
     if (_saved || _isSaving) return;
     setState(() => _isSaving = true);
     try {
-      await ScanRepository().saveResult(result);
+      await ScanRepository().saveResult(result, imageBytes: imageBytes);
       if (mounted) {
         setState(() => _saved = true);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -177,8 +177,8 @@ class _ResultScreenState extends State<ResultScreen>
                           ],
                         ),
                         child: ClipOval(
-                          child: imageFile != null
-                              ? Image.file(imageFile!, fit: BoxFit.cover)
+                          child: imageBytes != null
+                              ? Image.memory(imageBytes!, fit: BoxFit.cover)
                               : Container(
                                   color: AppColors.primaryBackground,
                                   child: const Icon(
@@ -213,7 +213,7 @@ class _ResultScreenState extends State<ResultScreen>
                     AnimatedBuilder(
                       animation: _confidenceAnim,
                       builder: (context, child) {
-                        final percent = (_confidenceAnim.value * 100).toInt();
+                        final percent = (_confidenceAnim.value * 100).round();
                         return Text(
                           'Tingkat Keyakinan: $percent%',
                           style: AppTextStyles.bodyLarge.copyWith(
@@ -225,7 +225,7 @@ class _ResultScreenState extends State<ResultScreen>
                     ),
                     const SizedBox(height: 20),
 
-                    // 4 Bar Probabilitas Jenis Kulit
+                    // Bar Probabilitas 4 Jenis Kulit
                     _buildProbabilityBars(),
                   ],
                 ),
@@ -394,7 +394,7 @@ class _ResultScreenState extends State<ResultScreen>
   }
 
   Widget _buildProbabilityBars() {
-    final probs = result.probabilities;
+    final probs = result.primaryProbabilities;
     final keys = ['normal', 'oily', 'dry', 'combination'];
     final labels = {
       'normal': 'Normal',
@@ -410,7 +410,7 @@ class _ResultScreenState extends State<ResultScreen>
           children: keys.map((key) {
             final targetValue = (probs[key] ?? 0.0).clamp(0.0, 1.0);
             final animatedValue = targetValue * _animController.value;
-            final percent = (animatedValue * 100).toInt();
+            final percent = (animatedValue * 100).round();
             final color = _getSkinTypeColor(key);
 
             return Padding(

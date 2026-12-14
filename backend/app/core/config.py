@@ -28,13 +28,19 @@ class Settings(BaseSettings):
     upload_dir: str = "uploads"
 
     # --- Validasi Citra ---
-    min_brightness: float = 40.0
-    min_sharpness: float = 80.0
+    # Ambang dibuat lebih longgar agar pengguna tidak perlu scan "sempurna".
+    # Masih menolak gambar yang benar-benar gelap/blur, tapi toleran pada
+    # pencahayaan rumah, tangan sedikit goyah, dan variasi warna kulit.
+    min_brightness: float = 25.0
+    min_sharpness: float = 25.0
     face_detection_enabled: bool = True
 
     # --- Model ML ---
     model_path: str = "app/ml/skin_model.keras"
     class_names_path: str = "app/ml/class_names.json"
+
+    # Keputusan memakai rule-v3 (argmax softmax 4 kelas). Tidak ada threshold
+    # kombinasi; kunci lama di .env diabaikan oleh Pydantic (extra="ignore").
 
     # --- Aplikasi ---
     app_env: str = "development"

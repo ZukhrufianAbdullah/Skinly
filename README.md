@@ -6,8 +6,8 @@ Skinly adalah aplikasi mobile modern berbasis **Machine Learning** yang mendetek
 
 ## 🌟 Fitur Utama
 
-- **Deteksi 4 Jenis Kulit Wajah**: Analisis klasifikasi citra wajah (*Normal, Oily, Dry, Combination*) lengkap dengan nilai akurasi (*confidence score*) dan distribusi probabilitas seluruh tipe kulit.
-- **Validasi Kualitas Citra Otomatis**: Memastikan foto layak sebelum diproses model dengan memeriksa batas kecerahan minimum (menolak foto gelap), ketajaman (*Laplacian variance* - menolak foto blur), dan verifikasi wajah manusia (deteksi mata & hidung via Haar Cascade).
+- **Deteksi 4 Kelas Kulit**: Model MobileNetV2 dilatih langsung pada 4 kelas (*Normal, Oily, Dry, Combination*) dengan satu aturan keputusan **rule-v3** (`argmax` softmax atas keempat kelas dengan bobot sama). Respons menyertakan `confidence`, probabilitas keempat kelas, `raw_probabilities`, dan `rule_version`. Semua tipe kulit memakai aturan yang sama tanpa `combination_score` atau threshold khusus sehingga prediksi keempat kelas seimbang.
+- **Validasi Kualitas Citra Otomatis (Tolerance-Friendly)**: Memastikan foto layak sebelum diproses model dengan ambang yang **sengaja dilonggarkan** — foto agak gelap, sedikit goyah, atau area wajah tidak sempurna tetap diterima. Pemeriksaan tetap menolak gambar yang benar-benar gelap/blur/non-wajah, tetapi tidak menuntut pencahayaan atau pose studio.
 - **Panduan Foto Scan (*Scan Example*)**: Panduan visual komparasi foto wajah yang benar vs salah (pencahayaan, posisi wajah, tanpa makeup tebal/kacamata/filter) untuk hasil optimal.
 - **Rekomendasi Skincare Lengkap**: Informasi karakteristik tipe kulit, panduan rutinitas perawatan pagi (*AM Routine*) & malam (*PM Routine*), rekomendasi bahan aktif (*Key Ingredients*), serta bahan yang perlu dihindari.
 - **Sistem Autentikasi JWT**: Registrasi dan login akun aman dengan enkripsi password `bcrypt` serta token JWT tersimpan terenkripsi di *Android Keystore* / *iOS Keychain* via `flutter_secure_storage`.
@@ -48,7 +48,7 @@ skinly/
     │   ├── core/            # Database engine, env configuration, logging
     │   ├── api/
     │   │   ├── deps.py      # Dependency injection & JWT token verification
-    │   │   └── v1/          # Endpoints: auth, scans, articles, feedback, health
+    │   │   └── v1/          # Endpoints: auth, scans, articles, feedback, health, ml
     │   ├── models/          # Model tabel database SQLAlchemy (users, scans, dll)
     │   ├── schemas/         # Skema validasi request & response (Pydantic v2)
     │   ├── services/        # Validator kualitas citra (kecerahan, blur, Haar cascade)
@@ -154,6 +154,10 @@ JWT_ACCESS_TOKEN_EXPIRE_MINUTES=10080
 
 > Sesuaikan `DB_PASSWORD` atau `DB_PORT` jika konfigurasi MySQL lokal Anda berbeda.
 
+> **Scan kamera lebih toleran**: `MIN_BRIGHTNESS=25`, `MIN_SHARPNESS=25`, dan ambang area kulit 5%.
+> Foto dengan pencahayaan rumah biasa dan sedikit goyangan kamera tetap diterima. Nilai ini
+> bisa diubah di `backend/.env` lalu restart backend bila ingin lebih ketat/longgar lagi.
+
 ---
 
 ### Langkah 5: Jalankan Migrasi Database (Alembic)
@@ -220,24 +224,123 @@ pytest tests/ -v
 
 ---
 
-## 🤖 FASE 2: Pelatihan Model Machine Learning (Opsional)
+## 🤖 FASE 2: Pelatihan Model Machine Learning
 
-Jika ingin melatih ulang model deteksi kulit menggunakan dataset kustom:
-1. Baca panduan lengkap di [backend/ml_training/README.md](backend/ml_training/README.md).
-2. Siapkan dataset wajah dengan struktur folder:
-   ```
-   backend/dataset/
-   ├── train/ (normal, oily, dry, combination)
-   ├── val/   (normal, oily, dry, combination)
-   └── test/  (normal, oily, dry, combination)
-   ```
-3. Jalankan script pelatihan:
-   ```bash
-   cd backend
-   python ml_training/train.py
-   ```
-4. Model terlatih akan disimpan ke `backend/app/ml/skin_model.keras`.
-5. Restart server uvicorn backend untuk memuat model baru secara otomatis.
+Model dilatih dengan **MobileNetV2 Transfer Learning** untuk **4 kelas**: `combination`, `dry`, `normal`, `oily`. Keputusan akhir memakai satu aturan **rule-v3** (argmax softmax atas keempat kelas dengan bobot sama). Backend menolak `class_names.json` yang bukan 4 kelas tersebut dan akan masuk mode demo daripada memakai rule lama.
+
+Pipeline training versi ini juga menambahkan:
+- **Class weighting** untuk menyeimbangkan kelas `combination`/`dry`/`normal`/`oily`.
+- **Augmentasi lebih kuat** (flip, rotasi, zoom, translasi, brightness, contrast).
+- **Seleksi model & early stopping berbasis macro-F1**, bukan accuracy.
+- **Kalibrasi temperature scaling** agar `confidence` lebih jujur (ECE turun).
+- **Opsi backbone** `mobilenetv2` (default) atau `efficientnetb0`.
+
+### Langkah 1: Install TensorFlow
+
+TensorFlow sengaja tidak dipasang otomatis oleh `requirements.txt`. Install dependensi training ke environment `skinly`:
+
+```bash
+conda activate skinly
+pip install -r ml_training/requirements-train.txt
+```
+
+### Langkah 2: Siapkan Dataset
+
+Dataset publik *Oily-Dry-Normal-Combination Skin Types* memiliki struktur `train/`, `valid/`, `test/` dengan folder kelas `Combination`, `Dry`, `Normal`, `Oily`. Dataset tambahan dari Roboflow (`Skin Type.v1i.multiclass`) memakai folder flat dengan label di prefix nama file. Skrip persiapan mendukung keduanya sekaligus, menggabungkan banyak sumber, membuang duplikat, dan menulis laporan kebocoran:
+
+```bash
+cd backend
+python ml_training/prepare_dataset.py \
+  --source "C:/Polinema/SEMESTER 5/PBL/archive/Oily-Dry-Normal-Combination-Skin-Types" \
+           "C:/Polinema/SEMESTER 5/PBL/Skin Type.v1i.multiclass" \
+  --dest dataset --clean
+```
+
+> **Catatan:** Jika parameter `--source` diabaikan, skrip persiapan otomatis mendeteksi folder dataset `../Oily-Dry-Normal-Combination-Skin-Types` yang ada di root project.
+
+Deduplikasi berbasis hash MD5 otomatis berjalan dengan prioritas **test > val > train**. Hasil akhirnya harus menampilkan `Duplikat lintas split: 0 grup` dan `Duplikat dalam split: 0 grup`. Laporan lengkap tersimpan di `backend/dataset/leak_report.txt`.
+
+```
+backend/dataset/
+├── train/ (combination, dry, normal, oily)
+├── val/   (combination, dry, normal, oily)
+└── test/  (combination, dry, normal, oily)
+```
+
+### Langkah 3: Jalankan Training
+
+```bash
+python ml_training/train.py
+```
+
+Opsional, atur durasi training:
+
+```bash
+# Eksperimen cepat
+python ml_training/train.py --epochs-phase1 5 --epochs-phase2 3
+
+# Lebih lama / akurasi lebih baik
+python ml_training/train.py --epochs-phase1 15 --epochs-phase2 10
+
+# Coba backbone EfficientNetB0 ke folder terpisah agar mudah dibandingkan
+python ml_training/train.py --backbone efficientnetb0 --output-dir app/ml_effnetb0
+```
+
+Bandingkan hasil kedua model lalu salin model terbaik ke `app/ml` (`skin_model.keras`,
+`class_names.json`, `model_meta.json`, `calibration.json`).
+
+Model akhir disimpan ke:
+- `backend/app/ml/skin_model.keras`
+- `backend/app/ml/class_names.json`
+- `backend/app/ml/model_meta.json` (backbone, preprocessing, versi aturan)
+- `backend/app/ml/calibration.json` (temperature scaling + ECE)
+- laporan evaluasi (`evaluation_report_*.txt`) & ringkasan training (`training_summary_*.json`)
+
+### Langkah 4: Aturan Keputusan (tidak perlu dikonfigurasi)
+
+Skinly memakai **rule-v3**: probabilitas keempat kelas dinormalisasi dengan bobot yang sama, lalu `skin_type` ditentukan oleh `argmax`. Tidak ada `combination_score`, `COMBINATION_SCORE_THRESHOLD`, penurunan `combination` dari `P(dry)`/`P(oily)`, atau perlakuan khusus untuk label tertentu.
+
+Contoh: `combination=61%`, `oily=20%`, `normal=14%`, `dry=5%` → `skin_type = combination`, `confidence = 61%`.
+
+Jika `class_names.json` masih berisi 3 kelas, backend akan menolaknya dan berjalan dalam mode demo. Latih ulang model 4 kelas untuk memperbaikinya.
+
+### Langkah 5: Restart Backend
+
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Cek `http://localhost:8000/api/v1/health` — pastikan `model_loaded: true` dan `demo_mode: false`.
+Untuk melihat backbone, aturan keputusan aktif, temperature, dan ringkasan evaluasi terakhir, buka `http://localhost:8000/api/v1/ml/info`.
+
+### Langkah 6: Buat Laporan Evaluasi (Opsional)
+
+```bash
+python ml_training/make_report.py --model-dir app/ml --compare-dir app/ml_effnetb0 --out ../docs/MODEL_REPORT.md
+```
+
+Laporan Markdown (model card, confusion matrix, status target, perbandingan model)
+ditulis ke `docs/MODEL_REPORT.md`. Jalankan ulang setiap selesai training.
+
+Visualisasi evaluasi (dashboard HTML + heatmap confusion matrix PNG) dapat dibuat dengan:
+
+```bash
+python ml_training/visualize_evaluation.py
+```
+
+Hasilnya tersimpan di `docs/visualisasi_model.html`, `docs/visualisasi_model.png`, dan
+`docs/visualisasi_model.md`. Skrip ini memakai `training_summary_*.json` terbaru dan
+tidak memerlukan matplotlib.
+
+Evaluasi juga tersedia sebagai notebook Jupyter:
+
+```bash
+jupyter notebook ml_training/evaluasi_model.ipynb
+```
+
+Pilih kernel `skinly`, lalu *Run All*. Notebook memuat ulang model, menghitung metrik dari
+`dataset/test`, menampilkan confusion matrix, ECE, dan membandingkan semua eksperimen
+(`app/ml`, `app/ml_v5_mobilenet`, `app/ml_v5_effnetb0`).
 
 ---
 
@@ -281,27 +384,43 @@ Android Emulator memetakan `localhost` komputer host ke alamat IP khusus `10.0.2
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
 
-#### B. Pada HP Android Fisik
+#### B. Pada HP Android Fisik (Tanpa Kabel, Wi-Fi Sama)
 
-1. Sambungkan HP ke laptop/PC menggunakan kabel data USB.
-2. Aktifkan **Developer Options** (*Opsi Pengembang*) dan **USB Debugging** di pengaturan HP.
-3. Pastikan HP dan laptop terhubung ke **jaringan Wi-Fi yang SAMA**.
-4. Cek alamat IP lokal laptop:
-   - Windows: buka CMD / PowerShell, ketik `ipconfig`, lalu catat alamat **IPv4 Address** (misalnya `192.168.1.15`).
-5. Jalankan aplikasi dengan mengarahkan `API_BASE_URL` ke IP tersebut:
+Ringkasnya: backend jalan di `0.0.0.0:8000`, HP membuka `http://<IP-PC>:8000`,
+lalu aplikasi di-build dengan `--dart-define=API_BASE_URL=http://<IP-PC>:8000`.
+
+1. Jalankan backend dengan host `0.0.0.0` (lihat Fase 1 Langkah 7) dan biarkan
+   jendela terminalnya tetap terbuka.
+2. Pastikan HP dan PC terhubung ke **Wi-Fi/hotspot yang sama**.
+3. Cek **IPv4 Address** PC dengan `ipconfig` (mis. `192.168.1.15`).
+4. Izinkan port `8000` di Windows Firewall (centang *Private networks* saat
+   popup muncul, atau buat inbound rule TCP 8000).
+5. Tes dari browser HP: `http://192.168.1.15:8000/api/v1/health` harus
+   mengembalikan JSON `{"status":"ok", ...}`.
+6. Jalankan aplikasi tanpa kabel, pilih salah satu:
+   - **Wireless debugging** (Android 11+, mendukung hot reload):
+     `adb pair <IP-HP>:<port-pairing> <kode>` → `adb connect <IP-HP>:<port>`,
+     lalu `flutter run --dart-define=API_BASE_URL=http://192.168.1.15:8000`.
+   - **Build APK lalu kirim ke HP** (tanpa adb):
+     `flutter build apk --release --dart-define=API_BASE_URL=http://192.168.1.15:8000`
+     lalu kirim `mobile/build/app/outputs/flutter-apk/app-release.apk` ke HP
+     (Google Drive/WhatsApp/`python -m http.server`) dan install.
+
+> Panduan langkah demi langkah lengkap, termasuk troubleshooting per gejala,
+> ada di **[`mobile/README.md`](mobile/README.md)**.
+
+> IP PC bisa berubah setiap konek ulang. Kalau aplikasi timeout, cek `ipconfig`
+> dan build/run ulang dengan IP baru — `API_BASE_URL` di-*compile* saat build.
+
+#### D. Pada Chrome (Web, untuk demo cepat)
+
+Aplikasi juga bisa dijalankan langsung di browser tanpa emulator. Backend harus tetap berjalan di port `8000`:
 
 ```bash
-flutter run --dart-define=API_BASE_URL=http://192.168.1.15:8000
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
 ```
 
-#### C. Build APK Release (Instalasi Manual)
-
-Untuk menghasilkan file APK siap pasang di perangkat Android:
-
-```bash
-flutter build apk --release --dart-define=API_BASE_URL=http://IP_SERVER_KAMU:8000
-```
-File APK akan berada di `mobile/build/app/outputs/flutter-apk/app-release.apk`.
+Saat memilih foto, browser akan membuka dialog file (atau kamera jika didukung).
 
 ---
 

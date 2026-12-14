@@ -12,6 +12,7 @@ import 'package:skinly/core/widgets/skinly_text_field.dart';
 import 'package:skinly/features/auth/domain/user.dart';
 import 'package:skinly/features/auth/data/auth_storage.dart';
 import 'package:skinly/features/scan/domain/scan_result.dart';
+import 'package:skinly/core/utils/date_formatter.dart';
 
 void main() {
   setUpAll(() {
@@ -93,6 +94,92 @@ void main() {
       expect(result.routineNight.length, 1);
       expect(result.products.length, 1);
       expect(result.products.first.name, 'Teal Purifying Gel');
+    });
+
+    test('ScanResult parses 4-class rule-v3 response uniformly', () {
+      final json = {
+        'skin_type': 'oily',
+        'confidence': 0.425,
+        'probabilities': {
+          'combination': 0.10,
+          'dry': 0.322,
+          'normal': 0.253,
+          'oily': 0.425,
+        },
+        'raw_probabilities': {
+          'combination': 0.10,
+          'dry': 0.322,
+          'normal': 0.253,
+          'oily': 0.425,
+        },
+        'rule_version': 'rule-v3',
+        'description': 'Kulit berminyak.',
+        'routine': {'morning': [], 'night': []},
+        'products': [],
+        'demo': false,
+      };
+
+      final result = ScanResult.fromJson(json);
+      expect(result.skinType, 'oily');
+      expect(result.rawProbabilities['oily'], closeTo(0.425, 1e-9));
+      expect(result.ruleVersion, 'rule-v3');
+      expect(
+        result.primaryProbabilities.keys.toSet(),
+        {'combination', 'normal', 'oily', 'dry'},
+      );
+    });
+
+    test('ScanResult parses 4-class rule-v3 combination response', () {
+      final json = {
+        'skin_type': 'combination',
+        'confidence': 0.61,
+        'probabilities': {
+          'combination': 0.61,
+          'dry': 0.05,
+          'normal': 0.14,
+          'oily': 0.20,
+        },
+        'raw_probabilities': {
+          'combination': 0.61,
+          'dry': 0.05,
+          'normal': 0.14,
+          'oily': 0.20,
+        },
+        'rule_version': 'rule-v3',
+        'description': 'Kulit kombinasi.',
+        'routine': {'morning': [], 'night': []},
+        'products': [],
+        'demo': false,
+      };
+
+      final result = ScanResult.fromJson(json);
+      expect(result.skinType, 'combination');
+      expect(result.skinTypeLabel, 'Kulit Kombinasi');
+      expect(result.ruleVersion, 'rule-v3');
+      expect(
+        result.primaryProbabilities.keys.toSet(),
+        {'combination', 'dry', 'normal', 'oily'},
+      );
+    });
+
+    test('ScanResult falls back for legacy response without rule fields', () {
+      final json = {
+        'skin_type': 'dry',
+        'confidence': 0.7,
+        'probabilities': {
+          'normal': 0.1,
+          'dry': 0.7,
+          'oily': 0.1,
+          'combination': 0.1,
+        },
+        'description': 'Kulit kering.',
+        'routine': {'morning': [], 'night': []},
+        'products': [],
+      };
+
+      final result = ScanResult.fromJson(json);
+      expect(result.rawProbabilities['dry'], closeTo(0.7, 1e-9));
+      expect(result.ruleVersion, 'rule-v3');
     });
   });
 
@@ -196,6 +283,33 @@ void main() {
 
       await storage.setSeenOnboarding(true);
       expect(await storage.hasSeenOnboarding(), isTrue);
+    });
+  });
+
+  group('DateFormatter Tests', () {
+    test('formatFull formats date with time without throwing', () {
+      final dt = DateTime(2026, 11, 16, 19, 30);
+      final formatted = DateFormatter.formatFull(dt);
+      expect(formatted, contains('2026'));
+      expect(formatted, contains('16'));
+      expect(formatted, contains('19:30'));
+    });
+
+    test('formatShort formats date without throwing', () {
+      final dt = DateTime(2026, 11, 16);
+      final formatted = DateFormatter.formatShort(dt);
+      expect(formatted, contains('2026'));
+      expect(formatted, contains('16'));
+    });
+
+    test('formatRelative returns appropriate labels', () {
+      final now = DateTime.now();
+      expect(DateFormatter.formatRelative(now), 'Baru saja');
+      expect(DateFormatter.formatRelative(now.subtract(const Duration(minutes: 5))), '5 menit lalu');
+      expect(DateFormatter.formatRelative(now.subtract(const Duration(hours: 3))), '3 jam lalu');
+      expect(DateFormatter.formatRelative(now.subtract(const Duration(days: 2))), '2 hari lalu');
+      final past = now.subtract(const Duration(days: 10));
+      expect(DateFormatter.formatRelative(past), contains(past.year.toString()));
     });
   });
 }

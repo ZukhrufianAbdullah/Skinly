@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -13,7 +13,6 @@ import '../data/scan_repository.dart';
 /// Warna utama mengikuti tema aplikasi (AppColors).
 /// Hanya aksen biru dan pink dari desain Figma yang dibuat lokal.
 class _Palette {
-  static const background = AppColors.primaryBackground;
   static const teal = AppColors.primary;
   static const tealDark = AppColors.primaryDark;
   static const ink = AppColors.textPrimary;
@@ -45,10 +44,13 @@ class _ScanScreenState extends State<ScanScreen> {
   bool _isLoading = false;
 
   Future<void> _pickFromCamera() async {
-    final status = await Permission.camera.request();
-    if (!status.isGranted) {
-      _showPermissionDenied('kamera');
-      return;
+    // Di web, izin kamera dikelola browser sendiri.
+    if (!kIsWeb) {
+      final status = await Permission.camera.request();
+      if (!status.isGranted) {
+        _showPermissionDenied('kamera');
+        return;
+      }
     }
     final file = await _picker.pickImage(
       source: ImageSource.camera,
@@ -57,7 +59,7 @@ class _ScanScreenState extends State<ScanScreen> {
       imageQuality: 90,
       preferredCameraDevice: CameraDevice.front,
     );
-    if (file != null) _analyzeImage(File(file.path));
+    if (file != null) _analyzeImage(file);
   }
 
   Future<void> _pickFromGallery() async {
@@ -67,7 +69,7 @@ class _ScanScreenState extends State<ScanScreen> {
       maxHeight: 1280,
       imageQuality: 90,
     );
-    if (file != null) _analyzeImage(File(file.path));
+    if (file != null) _analyzeImage(file);
   }
 
   // Dialog dengan gaya yang sama: maskot, judul, pesan, lalu tombol pill.
@@ -201,17 +203,17 @@ class _ScanScreenState extends State<ScanScreen> {
     );
   }
 
-  Future<void> _analyzeImage(File imageFile) async {
-    setState(() {
-      _isLoading = true;
-    });
+  // Foto dibaca sebagai bytes (Uint8List) supaya jalan di HP maupun web.
+  Future<void> _analyzeImage(XFile file) async {
+    setState(() => _isLoading = true);
 
     try {
-      final result = await _repo.analyze(imageFile);
+      final bytes = await file.readAsBytes();
+      final result = await _repo.analyze(bytes);
       if (mounted) {
         context.push(AppRoutes.result, extra: {
           'result': result,
-          'imageFile': imageFile,
+          'imageBytes': bytes,
         });
       }
     } catch (e) {

@@ -32,9 +32,13 @@ backend/uploads/*
 !backend/uploads/.gitkeep
 backend/app/ml/skin_model.keras
 backend/app/ml/skin_model.h5
+backend/app/ml/*.keras
 backend/app/ml/checkpoint_*.keras
 backend/app/ml/evaluation_report_*.txt
+backend/app/ml/training_summary_*.json
+backend/app/ml_effnetb0/
 backend/dataset/
+backend/backups/
 backend/.pytest_cache/
 backend/htmlcov/
 backend/.coverage
@@ -51,4 +55,6 @@ mobile/android/app/debug/
 mobile/android/app/profile/
 mobile/android/app/release/
 mobile/android/.gradle/
+mobile/android/build/
 mobile/ios/Flutter/.last_build_id
+Oily-Dry-Normal-Combination-Skin-Types
