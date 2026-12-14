@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/network/api_client.dart';
 import '../data/auth_api_service.dart';
 import '../data/auth_storage.dart';
@@ -48,47 +49,51 @@ class AuthController extends StateNotifier<AuthState> {
   final AuthStorage storage;
   final AuthApiService apiService;
 
-  AuthController({
-    required this.storage,
-    required this.apiService,
-  }) : super(const AuthState()) {
+  AuthController({required this.storage, required this.apiService})
+    : super(const AuthState()) {
     // Hubungkan ApiClient 401 callback ke logout
-    ApiClient.initialize(storage, onTokenExpired: () {
-      state = state.copyWith(clearUser: true);
-    });
+    ApiClient.initialize(
+      storage,
+      onTokenExpired: () {
+        state = state.copyWith(clearUser: true);
+      },
+    );
   }
 
   Future<void> checkAuthStatus() async {
-    state = state.copyWith(isLoading: true);
     try {
       final token = await storage.initToken();
       if (token == null || token.isEmpty) {
-        state = state.copyWith(isLoading: false, isInitialized: true, clearUser: true);
+        state = state.copyWith(
+          isInitialized: true,
+          clearUser: true,
+          clearError: true,
+        );
         return;
       }
 
       // Ambil user profil dari API
       final user = await apiService.getMe();
       state = state.copyWith(
-        isLoading: false,
         isInitialized: true,
         user: user,
         clearError: true,
       );
     } catch (_) {
-      await storage.clearToken();
+      try {
+        await storage.clearToken();
+      } catch (_) {
+        // Abaikan error pembersihan token agar state tetap bisa dipulihkan.
+      }
       state = state.copyWith(
-        isLoading: false,
         isInitialized: true,
         clearUser: true,
+        clearError: true,
       );
     }
   }
 
-  Future<bool> login({
-    required String email,
-    required String password,
-  }) async {
+  Future<bool> login({required String email, required String password}) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final result = await apiService.login(email: email, password: password);
@@ -144,8 +149,10 @@ class AuthController extends StateNotifier<AuthState> {
   }
 }
 
-final authControllerProvider = StateNotifierProvider<AuthController, AuthState>((ref) {
-  final storage = ref.watch(authStorageProvider);
-  final apiService = ref.watch(authApiServiceProvider);
-  return AuthController(storage: storage, apiService: apiService);
-});
+final authControllerProvider = StateNotifierProvider<AuthController, AuthState>(
+  (ref) {
+    final storage = ref.watch(authStorageProvider);
+    final apiService = ref.watch(authApiServiceProvider);
+    return AuthController(storage: storage, apiService: apiService);
+  },
+);
