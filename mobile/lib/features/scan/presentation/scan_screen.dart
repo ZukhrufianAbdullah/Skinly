@@ -7,9 +7,30 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/widgets/loading_overlay.dart';
-import '../../../core/widgets/skinly_button.dart';
 import '../../../core/widgets/skinly_mascot.dart';
 import '../data/scan_repository.dart';
+
+/// Warna utama mengikuti tema aplikasi (AppColors).
+/// Hanya aksen biru dan pink dari desain Figma yang dibuat lokal.
+class _Palette {
+  static const background = AppColors.primaryBackground;
+  static const teal = AppColors.primary;
+  static const tealDark = AppColors.primaryDark;
+  static const ink = AppColors.textPrimary;
+  static const inkSoft = AppColors.textSecondary;
+
+  static const blue = Color(0xFF4F86E0);
+  static const pink = Color(0xFFF2689B);
+}
+
+/// Gaya teks turunan dari AppTextStyles supaya font mengikuti tema aplikasi.
+TextStyle _text(double size, FontWeight weight, Color color, {double? height}) =>
+    AppTextStyles.bodyMedium.copyWith(
+      fontSize: size,
+      fontWeight: weight,
+      color: color,
+      height: height,
+    );
 
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key});
@@ -49,7 +70,14 @@ class _ScanScreenState extends State<ScanScreen> {
     if (file != null) _analyzeImage(File(file.path));
   }
 
-  void _showPermissionDenied(String type) {
+  // Dialog dengan gaya yang sama: maskot, judul, pesan, lalu tombol pill.
+  void _showStyledDialog({
+    required String title,
+    required Color titleColor,
+    required String message,
+    required Color messageColor,
+    required List<Widget> actions,
+  }) {
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
@@ -58,7 +86,7 @@ class _ScanScreenState extends State<ScanScreen> {
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: AppColors.white,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(26),
           ),
           child: Column(
@@ -67,45 +95,22 @@ class _ScanScreenState extends State<ScanScreen> {
               const SkinlyMascot(
                 width: 80,
                 height: 80,
-                variant: SkinlyMascotVariant.standard,
+                variant: SkinlyMascotVariant.happy,
               ),
               const SizedBox(height: 16),
               Text(
-                'Izin $type Diperlukan',
-                style: AppTextStyles.h2.copyWith(fontSize: 20),
+                title,
+                style: _text(18, FontWeight.w700, titleColor),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 10),
               Text(
-                'Skinly membutuhkan izin akses $type agar dapat memotret wajahmu untuk dianalisis jenis kulitnya.',
-                style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+                message,
+                style: _text(12, FontWeight.w400, messageColor, height: 1.5),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: SkinlyButton(
-                      text: 'Batal',
-                      variant: SkinlyButtonVariant.ghost,
-                      height: 46,
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: SkinlyButton(
-                      text: 'Pengaturan',
-                      variant: SkinlyButtonVariant.primaryTeal,
-                      height: 46,
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        openAppSettings();
-                      },
-                    ),
-                  ),
-                ],
-              ),
+              const SizedBox(height: 22),
+              ...actions,
             ],
           ),
         ),
@@ -113,53 +118,86 @@ class _ScanScreenState extends State<ScanScreen> {
     );
   }
 
-  void _showPhotoRejectedDialog(String message) {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(26),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+  Widget _pillButton(
+      String label,
+      VoidCallback onTap, {
+        Color color = _Palette.pink,
+        Color textColor = Colors.white,
+        Color? borderColor,
+      }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(24),
+          border: borderColor != null
+              ? Border.all(color: borderColor, width: 1.5)
+              : null,
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: _text(13, FontWeight.w600, textColor),
+        ),
+      ),
+    );
+  }
+
+  void _showPermissionDenied(String type) {
+    _showStyledDialog(
+      title: 'Izin $type Diperlukan',
+      titleColor: _Palette.ink,
+      message:
+      'Skinly membutuhkan izin akses $type agar dapat memotret wajahmu untuk dianalisis jenis kulitnya.',
+      messageColor: _Palette.inkSoft,
+      actions: [
+        Builder(
+          builder: (ctx) => Row(
             children: [
-              const SkinlyMascot(
-                width: 80,
-                height: 80,
-                variant: SkinlyMascotVariant.standard,
+              Expanded(
+                child: _pillButton(
+                  'Batal',
+                      () => Navigator.pop(ctx),
+                  color: Colors.white,
+                  textColor: _Palette.inkSoft,
+                  borderColor: _Palette.inkSoft.withOpacity(0.35),
+                ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                'Foto Perlu Diperbaiki',
-                style: AppTextStyles.h2.copyWith(fontSize: 20, color: AppColors.error),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                message,
-                style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textPrimary),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              SkinlyButton(
-                text: 'Ambil Foto Ulang',
-                variant: SkinlyButtonVariant.primaryPink,
-                width: double.infinity,
-                height: 48,
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  _pickFromCamera();
-                },
+              const SizedBox(width: 12),
+              Expanded(
+                child: _pillButton(
+                  'Pengaturan',
+                      () {
+                    Navigator.pop(ctx);
+                    openAppSettings();
+                  },
+                  color: _Palette.blue,
+                ),
               ),
             ],
           ),
         ),
-      ),
+      ],
+    );
+  }
+
+  void _showPhotoRejectedDialog(String message) {
+    _showStyledDialog(
+      title: 'Foto Perlu Diperbaiki',
+      titleColor: AppColors.error,
+      message: message,
+      messageColor: _Palette.ink,
+      actions: [
+        Builder(
+          builder: (ctx) => _pillButton('Ambil Foto Ulang', () {
+            Navigator.pop(ctx);
+            _pickFromCamera();
+          }),
+        ),
+      ],
     );
   }
 
@@ -190,190 +228,19 @@ class _ScanScreenState extends State<ScanScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.textDark,
+      backgroundColor: _cameraBg,
       body: Stack(
         children: [
+          // Pratinjau kamera layar penuh (placeholder sebelum foto diambil)
+          Positioned.fill(child: _buildPreview()),
+
           SafeArea(
             child: Column(
               children: [
-                // Top App Bar
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        onPressed: () => context.pop(),
-                        icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
-                      ),
-                      const Spacer(),
-                      Text(
-                        'Periksa Wajahmu',
-                        style: AppTextStyles.h2.copyWith(color: Colors.white, fontSize: 20),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: () => context.push(AppRoutes.scanExample),
-                        icon: const Icon(Icons.help_outline_rounded, color: Colors.white),
-                        tooltip: 'Panduan Contoh Foto',
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Area Viewfinder Bingkai Oval
-                Expanded(
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // Viewfinder Container
-                      Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.8),
-                          borderRadius: BorderRadius.circular(28),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(28),
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.face_retouching_natural_rounded,
-                                    size: 90,
-                                    color: Colors.white.withOpacity(0.25),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    'Posisikan wajah di dalam bingkai oval',
-                                    style: AppTextStyles.bodyMedium.copyWith(
-                                      color: Colors.white.withOpacity(0.7),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              // Oval Overlay Painter
-                              CustomPaint(
-                                size: const Size(double.infinity, double.infinity),
-                                painter: _FigmaOvalOverlayPainter(),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Panduan Singkat
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _buildScanTip(Icons.wb_sunny_outlined, 'Cahaya Terang'),
-                      _buildScanTip(Icons.accessibility_new_rounded, 'Wajah Lurus'),
-                      _buildScanTip(Icons.auto_fix_off_rounded, 'Tanpa Filter'),
-                    ],
-                  ),
-                ),
-
-                // Tombol Kontrol Bawah
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      // Tombol Galeri
-                      GestureDetector(
-                        onTap: _isLoading ? null : _pickFromGallery,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 54,
-                              height: 54,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.18),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.photo_library_outlined,
-                                color: Colors.white,
-                                size: 24,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Galeri',
-                              style: AppTextStyles.caption.copyWith(color: Colors.white70),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Tombol Shutter Kamera Utama
-                      GestureDetector(
-                        onTap: _isLoading ? null : _pickFromCamera,
-                        child: Container(
-                          width: 78,
-                          height: 78,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.accentButton,
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.accentButton.withOpacity(0.45),
-                                blurRadius: 20,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.camera_alt_rounded,
-                            color: Colors.white,
-                            size: 36,
-                          ),
-                        ),
-                      ),
-
-                      // Tombol Contoh Foto
-                      GestureDetector(
-                        onTap: () => context.push(AppRoutes.scanExample),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 54,
-                              height: 54,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.18),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.lightbulb_outline_rounded,
-                                color: Colors.white,
-                                size: 24,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Contoh',
-                              style: AppTextStyles.caption.copyWith(color: Colors.white70),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _buildTopBar(),
+                Expanded(child: _buildFrameArea()),
+                _buildTips(),
+                _buildControls(),
               ],
             ),
           ),
@@ -385,72 +252,232 @@ class _ScanScreenState extends State<ScanScreen> {
     );
   }
 
+  static const _cameraBg = Color(0xFF0B1418);
+
+  // Latar layar penuh: gradasi gelap kehijauan dengan ikon wajah samar.
+  Widget _buildPreview() {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF1C3C42), Color(0xFF0B1418)],
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.face_retouching_natural_rounded,
+          size: 150,
+          color: Colors.white.withOpacity(0.07),
+        ),
+      ),
+    );
+  }
+
+  // Tombol kembali bulat putih kecil + judul di tengah, seperti di Figma.
+  Widget _buildTopBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: () => context.pop(),
+            customBorder: const CircleBorder(),
+            child: Container(
+              width: 38,
+              height: 38,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white,
+              ),
+              child: const Icon(Icons.arrow_back_ios_new_rounded,
+                  color: _Palette.tealDark, size: 16),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              'Periksa Wajahmu',
+              textAlign: TextAlign.center,
+              style: _text(16, FontWeight.w700, Colors.white),
+            ),
+          ),
+          const SizedBox(width: 38),
+        ],
+      ),
+    );
+  }
+
+  // Bingkai sudut membulat di tengah + petunjuk di bawahnya.
+  Widget _buildFrameArea() {
+    return LayoutBuilder(
+      builder: (context, c) {
+        final side = (c.maxWidth * 0.68).clamp(0.0, c.maxHeight * 0.66);
+        final frameH = side * 1.12;
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox(
+              width: side,
+              height: frameH,
+              child: CustomPaint(painter: _FrameCornersPainter()),
+            ),
+            Positioned(
+              top: (c.maxHeight + frameH) / 2 + 14,
+              left: 24,
+              right: 24,
+              child: Text(
+                'Posisikan wajah di dalam bingkai',
+                textAlign: TextAlign.center,
+                style: _text(12, FontWeight.w500, Colors.white.withOpacity(0.8)),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // Tips ringkas: satu baris tipis semi-transparan, tanpa kartu putih.
+  Widget _buildTips() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 6, 24, 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _buildScanTip(Icons.wb_sunny_outlined, 'Cahaya Terang'),
+          _buildScanTip(Icons.accessibility_new_rounded, 'Wajah Lurus'),
+          _buildScanTip(Icons.auto_fix_off_rounded, 'Tanpa Filter'),
+        ],
+      ),
+    );
+  }
+
   Widget _buildScanTip(IconData icon, String label) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, color: Colors.white70, size: 18),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: AppTextStyles.caption.copyWith(color: Colors.white),
-        ),
+        Icon(icon, color: _Palette.teal, size: 15),
+        const SizedBox(width: 5),
+        Text(label,
+            style: _text(10, FontWeight.w500, Colors.white.withOpacity(0.85))),
       ],
+    );
+  }
+
+  // Galeri – scan (teal, utama) – contoh, bulat semi-transparan seperti Figma.
+  Widget _buildControls() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 22),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          _sideButton(
+            icon: Icons.add_photo_alternate_outlined,
+            tooltip: 'Pilih dari galeri',
+            onTap: _isLoading ? null : _pickFromGallery,
+          ),
+
+          // Tombol utama: ambil foto
+          Tooltip(
+            message: 'Ambil foto',
+            child: GestureDetector(
+              onTap: _isLoading ? null : _pickFromCamera,
+              child: Container(
+                width: 70,
+                height: 70,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _Palette.teal,
+                  boxShadow: [
+                    BoxShadow(
+                      color: _Palette.teal.withOpacity(0.45),
+                      blurRadius: 20,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.center_focus_strong_rounded,
+                  color: Colors.white,
+                  size: 32,
+                ),
+              ),
+            ),
+          ),
+
+          _sideButton(
+            icon: Icons.lightbulb_outline_rounded,
+            tooltip: 'Contoh foto yang benar',
+            onTap: () => context.push(AppRoutes.scanExample),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sideButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 50,
+          height: 50,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.22),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: Colors.white, size: 23),
+        ),
+      ),
     );
   }
 }
 
-class _FigmaOvalOverlayPainter extends CustomPainter {
+// Bingkai sudut membulat (rounded corner brackets) seperti desain Figma.
+class _FrameCornersPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final overlayPaint = Paint()
-      ..color = Colors.black.withOpacity(0.48)
-      ..style = PaintingStyle.fill;
-
-    final ovalRect = Rect.fromCenter(
-      center: Offset(size.width / 2, size.height / 2),
-      width: size.width * 0.74,
-      height: size.height * 0.66,
-    );
-
-    // Lubang oval
-    final fullRect = Rect.fromLTWH(0, 0, size.width, size.height);
-    final path = Path.combine(
-      PathOperation.difference,
-      Path()..addRect(fullRect),
-      Path()..addOval(ovalRect),
-    );
-    canvas.drawPath(path, overlayPaint);
-
-    // Border oval teal
-    final borderPaint = Paint()
-      ..color = AppColors.primary
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.8;
-    canvas.drawOval(ovalRect, borderPaint);
-
-    // Sudut panduan putih
-    final cornerPaint = Paint()
+    final paint = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
+      ..strokeWidth = 3.2
       ..strokeCap = StrokeCap.round;
 
-    const cornerLen = 22.0;
-    final corners = [
-      [ovalRect.topLeft, const Offset(cornerLen, 0), const Offset(0, cornerLen)],
-      [ovalRect.topRight, const Offset(-cornerLen, 0), const Offset(0, cornerLen)],
-      [ovalRect.bottomLeft, const Offset(cornerLen, 0), const Offset(0, -cornerLen)],
-      [ovalRect.bottomRight, const Offset(-cornerLen, 0), const Offset(0, -cornerLen)],
-    ];
+    const r = 34.0; // radius sudut
+    const len = 26.0; // panjang garis lurus setelah sudut
+    const l = 0.0, t = 0.0;
+    final rt = size.width, b = size.height;
+    const radius = Radius.circular(r);
 
-    for (final c in corners) {
-      final pt = c[0];
-      final d1 = c[1];
-      final d2 = c[2];
-      canvas.drawLine(pt, pt + d1, cornerPaint);
-      canvas.drawLine(pt, pt + d2, cornerPaint);
-    }
+    final path = Path()
+    // kiri-atas
+      ..moveTo(l, t + r + len)
+      ..lineTo(l, t + r)
+      ..arcToPoint(const Offset(l + r, t), radius: radius)
+      ..lineTo(l + r + len, t)
+    // kanan-atas
+      ..moveTo(rt - r - len, t)
+      ..lineTo(rt - r, t)
+      ..arcToPoint(Offset(rt, t + r), radius: radius)
+      ..lineTo(rt, t + r + len)
+    // kanan-bawah
+      ..moveTo(rt, b - r - len)
+      ..lineTo(rt, b - r)
+      ..arcToPoint(Offset(rt - r, b), radius: radius)
+      ..lineTo(rt - r - len, b)
+    // kiri-bawah
+      ..moveTo(l + r + len, b)
+      ..lineTo(l + r, b)
+      ..arcToPoint(Offset(l, b - r), radius: radius)
+      ..lineTo(l, b - r - len);
+
+    canvas.drawPath(path, paint);
   }
 
   @override

@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../theme/app_colors.dart';
 import '../router/app_router.dart';
 
 class MainScaffold extends StatelessWidget {
   final Widget child;
   const MainScaffold({super.key, required this.child});
 
+  // Urutan tab: Beranda, Pelajari, [Scan], Riwayat, Profil
   int _getCurrentIndex(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
-    if (location.startsWith(AppRoutes.history)) return 1;
-    if (location.startsWith(AppRoutes.knowledge)) return 2;
+    if (location.startsWith(AppRoutes.knowledge)) return 1;
+    if (location.startsWith(AppRoutes.history)) return 2;
     if (location.startsWith(AppRoutes.profile)) return 3;
     return 0; // home
   }
@@ -21,10 +21,10 @@ class MainScaffold extends StatelessWidget {
         context.go(AppRoutes.home);
         break;
       case 1:
-        context.go(AppRoutes.history);
+        context.go(AppRoutes.knowledge);
         break;
       case 2:
-        context.go(AppRoutes.knowledge);
+        context.go(AppRoutes.history);
         break;
       case 3:
         context.go(AppRoutes.profile);
@@ -34,13 +34,11 @@ class MainScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final currentIndex = _getCurrentIndex(context);
-
     return Scaffold(
       body: child,
       extendBody: true,
-      bottomNavigationBar: _SkinlyFloatingBottomNav(
-        currentIndex: currentIndex,
+      bottomNavigationBar: SkinlyBottomNav(
+        currentIndex: _getCurrentIndex(context),
         onTap: (i) => _onTap(context, i),
         onScanTap: () => context.push(AppRoutes.scan),
       ),
@@ -48,170 +46,127 @@ class MainScaffold extends StatelessWidget {
   }
 }
 
-class _SkinlyFloatingBottomNav extends StatefulWidget {
+/// Navbar pill melayang, mengikuti desain Figma:
+/// bar biru, tombol scan pink, item aktif = lingkaran putih transparan tipis.
+class SkinlyBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
   final VoidCallback onScanTap;
 
-  const _SkinlyFloatingBottomNav({
+  const SkinlyBottomNav({
+    super.key,
     required this.currentIndex,
     required this.onTap,
     required this.onScanTap,
   });
 
-  @override
-  State<_SkinlyFloatingBottomNav> createState() => _SkinlyFloatingBottomNavState();
-}
-
-class _SkinlyFloatingBottomNavState extends State<_SkinlyFloatingBottomNav>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _pulseController;
-  late Animation<double> _pulseAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
-
-    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.06).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    super.dispose();
-  }
+  // ── Warna & ukuran (ubah di sini untuk menyetel tampilan) ──
+  static const Color _barColor = Color(0xFF4F86E0); // biru
+  static const Color _scanColor = Color(0xFFF2689B); // pink
+  static const double _barHeight = 68;
+  static const double _itemSize = 58; // lingkaran item aktif
+  static const double _maxWidth = 340; // jangan terlalu lebar
 
   @override
   Widget build(BuildContext context) {
-    final disableAnimations = MediaQuery.of(context).disableAnimations;
-
     return SafeArea(
       top: false,
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(
-          // Batasi lebar agar proporsional di web/tablet.
-          constraints: const BoxConstraints(maxWidth: 480),
+          constraints: const BoxConstraints(maxWidth: _maxWidth),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-            child: SizedBox(
-              height: 78,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.bottomCenter,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Container(
+              height: _barHeight,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: _barColor,
+                borderRadius: BorderRadius.circular(_barHeight / 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: _barColor.withOpacity(0.35),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
                 children: [
-                  // ──────────────────────────────────────────
-                  // Bar pill teal melayang (sesuai Figma)
-                  // ──────────────────────────────────────────
-                  Container(
-                    height: 58,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primaryDark.withValues(alpha: 0.4),
-                          blurRadius: 14,
-                          offset: const Offset(0, 5),
-                        ),
-                      ],
+                  Expanded(
+                    child: _NavItem(
+                      icon: Icons.home_rounded,
+                      label: 'Beranda',
+                      size: _itemSize,
+                      isActive: currentIndex == 0,
+                      onTap: () => onTap(0),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _NavItem(
-                          icon: Icons.home_rounded,
-                          label: 'Beranda',
-                          isActive: widget.currentIndex == 0,
-                          onTap: () => widget.onTap(0),
-                        ),
-                        _NavItem(
-                          icon: Icons.history_edu_rounded,
-                          label: 'Riwayat',
-                          isActive: widget.currentIndex == 1,
-                          onTap: () => widget.onTap(1),
-                        ),
-                        // Ruang untuk tombol kamera yang menonjol
-                        const SizedBox(width: 72),
-                        _NavItem(
-                          icon: Icons.menu_book_rounded,
-                          label: 'Edukasi',
-                          isActive: widget.currentIndex == 2,
-                          onTap: () => widget.onTap(2),
-                        ),
-                        _NavItem(
-                          imageAsset: 'assets/images/logo_profil.png',
-                          icon: Icons.person_rounded,
-                          label: 'Profil',
-                          isActive: widget.currentIndex == 3,
-                          onTap: () => widget.onTap(3),
-                        ),
-                      ],
+                  ),
+                  Expanded(
+                    child: _NavItem(
+                      icon: Icons.send_rounded,
+                      label: 'Pelajari',
+                      size: _itemSize,
+                      isActive: currentIndex == 1,
+                      onTap: () => onTap(1),
                     ),
                   ),
 
-                  // ──────────────────────────────────────────
-                  // Tombol kamera bulat menonjol di tengah
-                  // ──────────────────────────────────────────
-                  Positioned(
-                    top: 0,
-                    child: Semantics(
-                      button: true,
-                      label: 'Scan wajah',
-                      child: GestureDetector(
-                        onTap: widget.onScanTap,
-                        child: AnimatedBuilder(
-                          animation: _pulseAnimation,
-                          builder: (context, child) {
-                            return Transform.scale(
-                              scale: disableAnimations ? 1.0 : _pulseAnimation.value,
-                              child: child,
-                            );
-                          },
-                          child: Container(
-                            width: 72,
-                            height: 72,
-                            decoration: BoxDecoration(
-                              color: AppColors.white,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.primaryDark.withValues(alpha: 0.35),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            padding: const EdgeInsets.all(5),
-                            child: Container(
-                              decoration: const BoxDecoration(
-                                color: AppColors.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Center(
-                                child: Image.asset(
-                                  'assets/images/logo_kamera.png',
-                                  width: 36,
-                                  height: 36,
-                                  fit: BoxFit.contain,
-                                  excludeFromSemantics: true,
-                                  errorBuilder: (_, _, _) => const Icon(
-                                    Icons.camera_alt_outlined,
-                                    color: AppColors.textDark,
-                                    size: 30,
+                  // Tombol scan di tengah: lingkaran pink + label
+                  Expanded(
+                    child: Center(
+                      child: Semantics(
+                        button: true,
+                        label: 'Scan wajah',
+                        child: Material(
+                          color: _scanColor,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: onScanTap,
+                            child: SizedBox(
+                              width: _itemSize,
+                              height: _itemSize,
+                              child: const Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.document_scanner_outlined,
+                                      color: Colors.white, size: 24),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'Scan',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
                                   ),
-                                ),
+                                ],
                               ),
                             ),
                           ),
                         ),
                       ),
+                    ),
+                  ),
+
+                  Expanded(
+                    child: _NavItem(
+                      icon: Icons.history_rounded,
+                      label: 'Riwayat',
+                      size: _itemSize,
+                      isActive: currentIndex == 2,
+                      onTap: () => onTap(2),
+                    ),
+                  ),
+                  Expanded(
+                    child: _NavItem(
+                      icon: Icons.person_rounded,
+                      label: 'Profil',
+                      size: _itemSize,
+                      isActive: currentIndex == 3,
+                      onTap: () => onTap(3),
                     ),
                   ),
                 ],
@@ -224,75 +179,64 @@ class _SkinlyFloatingBottomNavState extends State<_SkinlyFloatingBottomNav>
   }
 }
 
-/// Satu item navigasi: lingkaran 40px dengan area sentuh 48px.
-/// Tidak aktif = lingkaran putih + ikon gelap. Aktif = lingkaran teal gelap + ikon putih.
+/// Satu item: ikon + label. Aktif = lingkaran putih transparan tipis.
 class _NavItem extends StatelessWidget {
-  final String? imageAsset;
   final IconData icon;
   final String label;
+  final double size;
   final bool isActive;
   final VoidCallback onTap;
 
   const _NavItem({
-    this.imageAsset,
     required this.icon,
     required this.label,
+    required this.size,
     required this.isActive,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final Widget content = imageAsset != null
-        // Aset profil sudah berupa lingkaran hitam + siluet putih (dari Figma),
-        // ditampilkan apa adanya tanpa tint.
-        ? ClipOval(
-            child: Image.asset(
-              imageAsset!,
-              width: 36,
-              height: 36,
-              fit: BoxFit.cover,
-              excludeFromSemantics: true,
-              errorBuilder: (_, _, _) => Icon(
-                icon,
-                size: 22,
-                color: isActive ? AppColors.white : AppColors.textDark,
-              ),
-            ),
-          )
-        : Icon(
-            icon,
-            size: 22,
-            color: isActive ? AppColors.white : AppColors.textDark,
-          );
+    final color = isActive ? Colors.white : Colors.white.withOpacity(0.75);
 
     return Semantics(
       button: true,
       selected: isActive,
       label: label,
-      child: InkResponse(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        radius: 26,
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: Center(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: imageAsset != null
-                    ? Colors.transparent
-                    : (isActive ? AppColors.primaryDark : AppColors.white),
-                shape: BoxShape.circle,
-                // Penanda aktif untuk item profil (yang tidak punya latar sendiri)
-                border: imageAsset != null && isActive
-                    ? Border.all(color: AppColors.white, width: 2.5)
-                    : null,
-              ),
-              alignment: Alignment.center,
-              child: content,
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              // Warna tipis saja, bukan hijau.
+              color: isActive
+                  ? Colors.white.withOpacity(0.2)
+                  : Colors.transparent,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 24, color: color),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.visible,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                    color: color,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

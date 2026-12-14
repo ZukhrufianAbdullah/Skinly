@@ -72,7 +72,7 @@ class _LoadingOverlayState extends State<LoadingOverlay> {
                 width: 90,
                 height: 90,
                 animated: true,
-                variant: SkinlyMascotVariant.standard,
+                variant: SkinlyMascotVariant.happy,
               ),
               const SizedBox(height: 20),
               AnimatedSwitcher(

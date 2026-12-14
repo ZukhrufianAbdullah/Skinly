@@ -37,9 +37,6 @@ dependencies:
   # Fonts
   google_fonts: ^6.2.1
 
-  # SVG
-  flutter_svg: ^2.0.16
-
   # Internationalization
   intl: ^0.20.2
 
@@ -50,6 +47,7 @@ dependencies:
   http_parser: ^4.1.2
   mime: ^2.0.0
   flutter_image_compress: ^2.3.0
+  url_launcher: ^6.3.0
 
   cupertino_icons: ^1.0.8
 
@@ -69,3 +67,8 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+
+  fonts:
+    - family: FredokaOne
+      fonts:
+        - asset: assets/fonts/FredokaOne-Regular.ttf

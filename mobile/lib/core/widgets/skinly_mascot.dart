@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
 enum SkinlyMascotVariant {
-  standard, // maskot_skinly.png (bunga teal happy)
-  full,     // maskot_full.png (bunga teal curious mata bulat)
-  slide1,   // maskot_slide1.png (bunga + bintang biru/pink)
-  slide2,   // maskot_slide2.png (bunga + kilau pink)
-  slide3,   // maskot_slide3.png (bunga + tanda seru pink !!)
-  splash,   // maskot_splash.png (bunga setengah badan splash peek)
+  face,     // mascot_face.png (wajah saja, splash)
+  happy,    // mascot_skinly.png (bunga tersenyum polos)
+  hello,    // skinly_hello.png (tersenyum + bintang, onboarding slide 1)
+  sparkle,  // mascot_sparkle.png (mata terbuka + bintang, slide 2)
+  excited,  // maskot_excited.png (tanda seru, slide 3)
 }
 
 class SkinlyMascot extends StatefulWidget {
@@ -21,7 +20,7 @@ class SkinlyMascot extends StatefulWidget {
     super.key,
     this.width = 160,
     this.height = 160,
-    this.variant = SkinlyMascotVariant.standard,
+    this.variant = SkinlyMascotVariant.happy,
     this.animated = false,
     this.fit = BoxFit.contain,
   });
@@ -30,7 +29,8 @@ class SkinlyMascot extends StatefulWidget {
   State<SkinlyMascot> createState() => _SkinlyMascotState();
 }
 
-class _SkinlyMascotState extends State<SkinlyMascot> with SingleTickerProviderStateMixin {
+class _SkinlyMascotState extends State<SkinlyMascot>
+    with SingleTickerProviderStateMixin {
   AnimationController? _animController;
   Animation<double>? _floatAnimation;
 
@@ -62,24 +62,20 @@ class _SkinlyMascotState extends State<SkinlyMascot> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     String assetPath;
     switch (widget.variant) {
-      case SkinlyMascotVariant.slide1:
-        assetPath = 'assets/images/maskot_slide1.png';
+      case SkinlyMascotVariant.face:
+        assetPath = 'assets/images/mascot_face.png';
         break;
-      case SkinlyMascotVariant.slide2:
-        assetPath = 'assets/images/maskot_slide2.png';
+      case SkinlyMascotVariant.happy:
+        assetPath = 'assets/images/mascot_skinly.png';
         break;
-      case SkinlyMascotVariant.slide3:
-        assetPath = 'assets/images/maskot_slide3.png';
+      case SkinlyMascotVariant.hello:
+        assetPath = 'assets/images/skinly_hello.png';
         break;
-      case SkinlyMascotVariant.splash:
-        assetPath = 'assets/images/maskot_splash.png';
+      case SkinlyMascotVariant.sparkle:
+        assetPath = 'assets/images/mascot_sparkle.png';
         break;
-      case SkinlyMascotVariant.full:
-        assetPath = 'assets/images/maskot_full.png';
-        break;
-      case SkinlyMascotVariant.standard:
-      default:
-        assetPath = 'assets/images/maskot_skinly.png';
+      case SkinlyMascotVariant.excited:
+        assetPath = 'assets/images/maskot_excited.png';
         break;
     }
 
@@ -108,7 +104,9 @@ class _SkinlyMascotState extends State<SkinlyMascot> with SingleTickerProviderSt
       },
     );
 
-    if (widget.animated && _floatAnimation != null && !MediaQuery.of(context).disableAnimations) {
+    if (widget.animated &&
+        _floatAnimation != null &&
+        !MediaQuery.of(context).disableAnimations) {
       return AnimatedBuilder(
         animation: _floatAnimation!,
         builder: (context, child) {
