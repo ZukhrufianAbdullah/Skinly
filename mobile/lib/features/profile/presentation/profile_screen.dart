@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/skinly_dialog.dart';
 import '../../../core/widgets/skinly_mascot.dart';
 import '../../../core/router/app_router.dart';
@@ -22,11 +23,8 @@ class _Palette {
   static const inkSoft = Color(0xFF6B7A90);
 }
 
-const _fontFamily = 'Poppins';
-
 TextStyle _text(double size, FontWeight weight, Color color, {double? height}) =>
-    TextStyle(
-      fontFamily: _fontFamily,
+    AppTextStyles.poppins(
       fontSize: size,
       fontWeight: weight,
       color: color,

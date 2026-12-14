@@ -429,8 +429,9 @@ class _ScanBanner extends StatelessWidget {
                           children: [
                             Text(
                               'Yuk,',
-                              style: AppTextStyles.displaySmall.copyWith(
+                              style: AppTextStyles.bodyLarge.copyWith(
                                 color: AppColors.white,
+                                fontWeight: FontWeight.w700,
                                 fontSize: 22,
                                 height: 1.1,
                               ),
@@ -442,8 +443,9 @@ class _ScanBanner extends StatelessWidget {
                         ),
                         Text(
                           'kenali kulitmu!',
-                          style: AppTextStyles.displaySmall.copyWith(
+                          style: AppTextStyles.bodyLarge.copyWith(
                             color: AppColors.white,
+                            fontWeight: FontWeight.w700,
                             fontSize: 22,
                             height: 1.1,
                           ),

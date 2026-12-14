@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/widgets/skinly_mascot.dart';
 import '../../../core/widgets/skinly_dialog.dart';
@@ -30,11 +31,8 @@ class _CardTone {
   const _CardTone(this.bg, this.fg);
 }
 
-const _fontFamily = 'Poppins';
-
 TextStyle _text(double size, FontWeight weight, Color color, {double? height}) =>
-    TextStyle(
-      fontFamily: _fontFamily,
+    AppTextStyles.poppins(
       fontSize: size,
       fontWeight: weight,
       color: color,

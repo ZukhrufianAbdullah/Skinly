@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
+import '../theme/app_text_styles.dart';
 
 class MainScaffold extends StatelessWidget {
   final Widget child;
@@ -127,16 +128,16 @@ class SkinlyBottomNav extends StatelessWidget {
                             child: SizedBox(
                               width: _itemSize,
                               height: _itemSize,
-                              child: const Column(
+                              child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.document_scanner_outlined,
+                                  const Icon(Icons.document_scanner_outlined,
                                       color: Colors.white, size: 24),
-                                  SizedBox(height: 2),
+                                  const SizedBox(height: 2),
                                   Text(
                                     'Scan',
                                     maxLines: 1,
-                                    style: TextStyle(
+                                    style: AppTextStyles.poppins(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w600,
                                       color: Colors.white,
@@ -230,7 +231,7 @@ class _NavItem extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.visible,
                   softWrap: false,
-                  style: TextStyle(
+                  style: AppTextStyles.poppins(
                     fontSize: 10,
                     fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
                     color: color,
