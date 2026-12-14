@@ -67,11 +67,8 @@ class _ResultScreenState extends State<ResultScreen>
 
   /// Konfigurasi konten jenis kulit (rekomendasi & hindari) dari halaman Pengetahuan.
   SkinTypeKnowledgeConfig? get _config {
-    final key = result.skinType.toLowerCase();
-    for (final c in kSkinTypeConfigs) {
-      if (c.key == key) return c;
-    }
-    return null;
+    final key = normalizeSkinTypeKey(result.skinType);
+    return key == null ? null : findConfigByKey(key);
   }
 
   @override
@@ -94,8 +91,18 @@ class _ResultScreenState extends State<ResultScreen>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
   void _openKnowledge() {
-    final key = _config?.key ?? result.skinType.toLowerCase();
-    context.push('/knowledge/$key');
+    // Normalisasi dulu supaya key cocok dengan konfigurasi, baik backend
+    // mengirim "dry" maupun label Indonesia seperti "Kulit Kering".
+    final key = normalizeSkinTypeKey(result.skinType);
+    if (key == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Detail jenis kulit belum tersedia.')),
+      );
+      return;
+    }
+    // Route detail ada di luar ShellRoute agar tidak memicu assertion
+    // `!keyReservation.contains(key)` saat dibuka dari halaman top-level.
+    context.pushNamed('knowledge-detail', pathParameters: {'id': key});
   }
 
   // ───────────────────────── Kontrol panel ─────────────────────────

@@ -114,18 +114,6 @@ GoRouter buildRouter() {
               state: state,
               child: const KnowledgeScreen(),
             ),
-            routes: [
-              GoRoute(
-                path: ':id',
-                pageBuilder: (context, state) => buildPageTransition(
-                  context: context,
-                  state: state,
-                  child: ArticleDetailScreen(
-                    articleId: state.pathParameters['id']!,
-                  ),
-                ),
-              ),
-            ],
           ),
           GoRoute(
             path: AppRoutes.profile,
@@ -174,6 +162,21 @@ GoRouter buildRouter() {
           context: context,
           state: state,
           child: const FeedbackScreen(),
+        ),
+      ),
+      // Detail artikel sengaja di luar ShellRoute. Saat halaman Result
+      // (top-level) membuka detail, go_router tidak perlu membuat ulang
+      // halaman ShellRoute yang pageKey-nya sudah terdaftar -> menghindari
+      // assertion `!keyReservation.contains(key)`.
+      GoRoute(
+        path: AppRoutes.articleDetail,
+        name: 'knowledge-detail',
+        pageBuilder: (context, state) => buildPageTransition(
+          context: context,
+          state: state,
+          child: ArticleDetailScreen(
+            articleId: state.pathParameters['id']!,
+          ),
         ),
       ),
     ],

@@ -67,15 +67,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  String get _latestSkinType {
-    if (_statsLoading) return '...';
-    if (_scans.isEmpty) return '-';
-    final latest = _scans.reduce(
-          (a, b) => a.createdAt.compareTo(b.createdAt) >= 0 ? a : b,
-    );
-    return latest.skinTypeLabel;
-  }
-
   String get _scanCount {
     if (_statsLoading) return '...';
     return '${_scans.length} kali';
@@ -506,14 +497,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                               const SizedBox(height: 8),
                               Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Expanded(
-                                      child: _statChip(
-                                          'Jenis kulit', _latestSkinType)),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                      child:
-                                      _statChip('Total scan', _scanCount)),
+                                  _statChip('Total scan', _scanCount),
                                 ],
                               ),
                             ],
@@ -532,65 +518,74 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   // Avatar memakai widget bersama UserAvatar (sama seperti di Beranda):
-  // foto kalau ada, kalau tidak inisial nama. Badge kamera tetap di pojok.
+  // foto kalau ada, kalau tidak inisial nama. Tap area foto untuk ubah foto.
   Widget _buildAvatar(String name, String? photoUrl, Uint8List? photoBytes) {
-    return SizedBox(
-      width: 64,
-      height: 64,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          UserAvatar(
-            name: name,
-            size: 64,
-            photoUrl: photoUrl,
-            photoBytes: photoBytes,
-            borderColor: Colors.white,
-            borderWidth: 3,
-            fontSize: 26,
-          ),
-          Positioned(
-            right: -2,
-            bottom: -2,
-            child: GestureDetector(
-              onTap: _showPhotoSheet,
-              child: Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: _Palette.pink,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                ),
-                child: const Icon(Icons.camera_alt_rounded,
-                    color: Colors.white, size: 13),
+    return Semantics(
+      button: true,
+      label: 'Ubah foto profil',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _showPhotoSheet,
+        child: SizedBox(
+          width: 64,
+          height: 64,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              UserAvatar(
+                name: name,
+                size: 64,
+                photoUrl: photoUrl,
+                photoBytes: photoBytes,
+                borderColor: Colors.white,
+                borderWidth: 3,
+                fontSize: 26,
               ),
-            ),
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: _Palette.pink,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                  ),
+                  child: const Icon(Icons.camera_alt_rounded,
+                      color: Colors.white, size: 13),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
   Widget _statChip(String label, String value) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: _Palette.pink,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: _text(8, FontWeight.w400, Colors.white70)),
-          Text(value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: _text(12, FontWeight.w700, Colors.white)),
-        ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 116),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: _Palette.pink,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _text(8, FontWeight.w400, Colors.white70)),
+            Text(value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _text(12, FontWeight.w700, Colors.white)),
+          ],
+        ),
       ),
     );
   }

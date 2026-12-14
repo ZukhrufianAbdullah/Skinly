@@ -105,7 +105,7 @@ class SkinlyBottomNav extends StatelessWidget {
                   ),
                   Expanded(
                     child: _NavItem(
-                      icon: Icons.send_rounded,
+                      icon: Icons.lightbulb_outline_rounded,
                       label: 'Pelajari',
                       size: _itemSize,
                       isActive: currentIndex == 1,

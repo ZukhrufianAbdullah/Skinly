@@ -311,6 +311,22 @@ SkinTypeKnowledgeConfig? findConfigByKey(String key) {
   return null;
 }
 
+/// Normalisasi nilai `skin_type` (bisa berupa key Inggris maupun label Indonesia)
+/// menjadi key konfigurasi yang dikenal halaman detail.
+String? normalizeSkinTypeKey(String value) {
+  final lower = value.toLowerCase().trim();
+  final direct = findConfigByKey(lower);
+  if (direct != null) return direct.key;
+
+  if (lower.contains('kering') || lower.contains('dry')) return 'dry';
+  if (lower.contains('berminyak') || lower.contains('oily')) return 'oily';
+  if (lower.contains('kombinasi') || lower.contains('combination')) {
+    return 'combination';
+  }
+  if (lower.contains('normal')) return 'normal';
+  return null;
+}
+
 /// Mengambil ringkasan atau paragraf pembuka yang bersih dari `Article` backend
 /// agar teks pada kartu / hero card berasal dari backend jika tersedia.
 String extractDescriptionForConfig(

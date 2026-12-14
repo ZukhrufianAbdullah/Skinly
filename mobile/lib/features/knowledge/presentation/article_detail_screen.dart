@@ -36,7 +36,8 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
       _error = null;
     });
 
-    final directConfig = findConfigByKey(widget.articleId);
+    final skinKey = normalizeSkinTypeKey(widget.articleId);
+    final directConfig = skinKey == null ? null : findConfigByKey(skinKey);
     if (directConfig != null) {
       // ID berupa key jenis kulit (fallback offline atau deep-link langsung):
       // tetap coba ambil artikel dari backend tanpa gagal bila offline.

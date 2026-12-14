@@ -210,6 +210,14 @@ class _ScanScreenState extends State<ScanScreen> {
     try {
       final bytes = await file.readAsBytes();
       final result = await _repo.analyze(bytes);
+
+      // Simpan otomatis ke riwayat. Jika gagal (mis. offline), hasil tetap ditampilkan.
+      try {
+        await _repo.saveResult(result, imageBytes: bytes);
+      } catch (_) {
+        // Abaikan agar pengguna tetap bisa melihat hasil scan.
+      }
+
       if (mounted) {
         context.push(AppRoutes.result, extra: {
           'result': result,

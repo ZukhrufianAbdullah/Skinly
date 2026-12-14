@@ -1,15 +1,42 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/date_formatter.dart';
-import '../../../core/widgets/skinly_card.dart';
-import '../../../core/widgets/skinly_button.dart';
+import '../../../core/widgets/skinly_back_button.dart';
 import '../../../core/widgets/skinly_dialog.dart';
 import '../../../core/widgets/skinly_mascot.dart';
+import '../../knowledge/presentation/skin_type_knowledge_data.dart';
 import '../data/history_repository.dart';
 import '../domain/scan_history.dart';
-import '../../scan/domain/scan_result.dart';
+
+/// Warna dan daftar bar mengikuti `result_screen.dart` supaya tampilan
+/// Detail Riwayat identik dengan halaman hasil scan.
+class _Palette {
+  static const barDry = Color(0xFF5B8EE2);
+  static const barOily = Color(0xFF6BC8BE);
+  static const barNormal = Color(0xFFA9C8F5);
+  static const barCombination = Color(0xFFF7C06E);
+  static const accentPink = Color(0xFFF46A9B);
+  static const infoBlue = Color(0xFF5B8EE2);
+  static const track = Color(0xFFE3E3E3);
+  static const photoBg = Color(0xFFEDEDED);
+}
+
+class _BarSpec {
+  final String key;
+  final String label;
+  final Color color;
+  const _BarSpec(this.key, this.label, this.color);
+}
+
+const _bars = <_BarSpec>[
+  _BarSpec('oily', 'Oily', _Palette.barOily),
+  _BarSpec('dry', 'Dry', _Palette.barDry),
+  _BarSpec('normal', 'Normal', _Palette.barNormal),
+  _BarSpec('combination', 'Combination', _Palette.barCombination),
+];
 
 class HistoryDetailScreen extends StatefulWidget {
   final String scanId;
@@ -20,12 +47,30 @@ class HistoryDetailScreen extends StatefulWidget {
   State<HistoryDetailScreen> createState() => _HistoryDetailScreenState();
 }
 
-class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
+class _HistoryDetailScreenState extends State<HistoryDetailScreen>
+    with SingleTickerProviderStateMixin {
+  static const double _peek = 104;
+
   final _repo = HistoryRepository();
   ScanHistoryItem? _item;
   bool _isLoading = true;
   String? _error;
   bool _isDeleting = false;
+
+  late AnimationController _animController;
+  final GlobalKey _sheetKey = GlobalKey();
+  double _sheetH = 0;
+  double _dy = 0;
+  bool _dragging = false;
+
+  double get _maxDy => math.max(0.0, _sheetH - _peek);
+
+  SkinTypeKnowledgeConfig? get _config {
+    final item = _item;
+    if (item == null) return null;
+    final key = normalizeSkinTypeKey(item.skinType);
+    return key == null ? null : findConfigByKey(key);
+  }
 
   @override
   void initState() {
@@ -34,7 +79,17 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
       _item = widget.initialItem;
       _isLoading = false;
     }
+    _animController = AnimationController(
+      duration: const Duration(milliseconds: 1200),
+      vsync: this,
+    )..forward();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -68,11 +123,13 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     final confirm = await SkinlyDialog.show(
       context: context,
       title: 'Hapus Riwayat Scan?',
-      message: 'Riwayat scan "${item.skinTypeLabel}" ini akan dihapus permanen dari akunmu.',
+      message:
+          'Riwayat scan "${item.skinTypeLabel}" ini akan dihapus permanen dari akunmu.',
       confirmText: 'Hapus',
       cancelText: 'Batal',
       isDestructive: true,
-      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 40),
+      icon: const Icon(Icons.delete_outline_rounded,
+          color: AppColors.error, size: 40),
     );
 
     if (confirm == true) {
@@ -85,7 +142,8 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
             SnackBar(
               backgroundColor: AppColors.primaryDark,
               behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
               content: const Text('Riwayat scan berhasil dihapus.'),
             ),
           );
@@ -105,411 +163,624 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     }
   }
 
-  Color _getSkinTypeColor(String type) {
-    switch (type.toLowerCase()) {
-      case 'normal':
-        return AppColors.skinNormal;
-      case 'oily':
-        return AppColors.skinOily;
-      case 'dry':
-        return AppColors.skinDry;
-      case 'combination':
-        return AppColors.skinCombination;
-      default:
-        return AppColors.primaryDark;
+  void _openKnowledge() {
+    final item = _item;
+    if (item == null) return;
+    final key = normalizeSkinTypeKey(item.skinType);
+    if (key == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Detail jenis kulit belum tersedia.')),
+      );
+      return;
     }
+    context.pushNamed('knowledge-detail', pathParameters: {'id': key});
+  }
+
+  String _capitalize(String s) =>
+      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+  // ───────────────────────── Kontrol panel ─────────────────────────
+  void _measure() {
+    final ctx = _sheetKey.currentContext;
+    if (ctx == null) return;
+    final box = ctx.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final h = box.size.height;
+    if ((h - _sheetH).abs() > 0.5) {
+      setState(() {
+        _sheetH = h;
+        _dy = _dy.clamp(0.0, _maxDy).toDouble();
+      });
+    }
+  }
+
+  void _onDragStart(DragStartDetails _) => setState(() => _dragging = true);
+
+  void _onDragUpdate(DragUpdateDetails d) {
+    setState(() {
+      _dy = (_dy + d.delta.dy).clamp(0.0, _maxDy).toDouble();
+    });
+  }
+
+  void _onDragEnd(DragEndDetails d) {
+    final velocity = d.velocity.pixelsPerSecond.dy;
+    final projected = (_dy + velocity * 0.2).clamp(0.0, _maxDy).toDouble();
+    final points = <double>[0, _maxDy / 2, _maxDy];
+
+    var target = points.first;
+    for (final p in points) {
+      if ((p - projected).abs() < (target - projected).abs()) target = p;
+    }
+    setState(() {
+      _dragging = false;
+      _dy = target;
+    });
+  }
+
+  void _toggleSheet() {
+    setState(() {
+      _dragging = false;
+      _dy = _dy < _maxDy / 2 ? _maxDy : 0;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.primaryBackground,
-      appBar: AppBar(
-        title: Text(
-          'Detail Riwayat Scan',
-          style: AppTextStyles.h2.copyWith(color: AppColors.white, fontSize: 20),
-        ),
-        backgroundColor: AppColors.primaryDark,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
-          onPressed: () => context.pop(),
-        ),
-        actions: [
-          if (_item != null)
-            IconButton(
-              icon: const Icon(Icons.delete_outline_rounded, color: Colors.white),
-              onPressed: _isDeleting ? null : _handleDelete,
-              tooltip: 'Hapus Riwayat',
-            ),
-        ],
-      ),
-      body: _buildBody(),
-    );
-  }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _measure();
+    });
 
-  Widget _buildBody() {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.primaryDark));
-    }
-
-    if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SkinlyMascot(width: 80, height: 80),
-              const SizedBox(height: 16),
-              Text('Gagal Memuat Detail', style: AppTextStyles.h3.copyWith(color: AppColors.error)),
-              const SizedBox(height: 6),
-              Text(_error!, style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary)),
-              const SizedBox(height: 20),
-              SkinlyButton(text: 'Coba Lagi', onPressed: _load),
-            ],
+      return Scaffold(
+        backgroundColor: _Palette.photoBg,
+        body: SkinlyBackOverlay(
+          child: const Center(
+            child: CircularProgressIndicator(color: AppColors.primaryDark),
           ),
         ),
       );
     }
 
-    final item = _item!;
-    final skinColor = _getSkinTypeColor(item.skinType);
-
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Kartu Utama Hasil Analisis
-          SkinlyCard(
-            padding: const EdgeInsets.all(22),
-            borderRadius: 24,
-            child: Column(
-              children: [
-                Container(
-                  width: 90,
-                  height: 90,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: skinColor.withOpacity(0.15),
-                    border: Border.all(color: skinColor, width: 3),
-                  ),
-                  child: Icon(
-                    Icons.face_retouching_natural_rounded,
-                    size: 50,
-                    color: skinColor,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: skinColor.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    item.skinTypeLabel,
-                    style: AppTextStyles.h1.copyWith(
-                      color: skinColor,
-                      fontSize: 22,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Tingkat Keyakinan: ${item.confidencePercent}%',
-                  style: AppTextStyles.bodyLarge.copyWith(
-                    color: AppColors.textTealDark,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  DateFormatter.formatFull(item.createdAt),
-                  style: AppTextStyles.caption.copyWith(color: AppColors.neutral500),
-                ),
-                const SizedBox(height: 20),
-                // Bar Probabilitas 4 Jenis Kulit (Akurat argmax 4 kelas)
-                _buildProbabilities(item),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          // Karakteristik Kulit
-          SkinlyCard(
-            padding: const EdgeInsets.all(20),
-            borderRadius: 22,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.description_outlined, color: AppColors.primaryDark, size: 22),
-                    const SizedBox(width: 10),
-                    Text('Karakteristik Kulit', style: AppTextStyles.h3),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  item.description,
-                  style: AppTextStyles.bodyMedium.copyWith(
-                    color: AppColors.textPrimary,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          // Rutinitas Pagi Hari
-          SkinlyCard(
-            padding: const EdgeInsets.all(20),
-            borderRadius: 22,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.wb_sunny_rounded, color: Color(0xFFFFA000), size: 22),
-                    const SizedBox(width: 10),
-                    Text('Rutinitas Pagi Hari', style: AppTextStyles.h3),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                _buildRoutineSteps(item.routineMorning),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          // Rutinitas Malam Hari
-          SkinlyCard(
-            padding: const EdgeInsets.all(20),
-            borderRadius: 22,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.nightlight_round, color: Color(0xFF5C6BC0), size: 22),
-                    const SizedBox(width: 10),
-                    Text('Rutinitas Malam Hari', style: AppTextStyles.h3),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                _buildRoutineSteps(item.routineNight),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          // Rekomendasi Kandungan & Produk
-          if (item.products.isNotEmpty) ...[
-            SkinlyCard(
-              padding: const EdgeInsets.all(20),
-              borderRadius: 22,
+    if (_error != null || _item == null) {
+      return Scaffold(
+        backgroundColor: _Palette.photoBg,
+        body: SkinlyBackOverlay(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.spa_rounded, color: AppColors.primaryDark, size: 22),
-                      const SizedBox(width: 10),
-                      Text('Rekomendasi Produk & Kandungan', style: AppTextStyles.h3),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: item.products.map((prod) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryBackground,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.primary.withOpacity(0.3)),
-                        ),
-                        child: Text(
-                          prod.name.isNotEmpty ? prod.name : prod.toString(),
-                          style: AppTextStyles.bodyMedium.copyWith(
-                            color: AppColors.textTealDeep,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      );
-                    }).toList(),
+                  const SkinlyMascot(width: 80, height: 80),
+                  const SizedBox(height: 16),
+                  Text('Gagal Memuat Detail',
+                      style: AppTextStyles.h3.copyWith(color: AppColors.error)),
+                  const SizedBox(height: 6),
+                  Text(_error ?? 'Data tidak ditemukan.',
+                      style: AppTextStyles.bodyMedium
+                          .copyWith(color: AppColors.textSecondary)),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _load,
+                    child: const Text('Coba Lagi'),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 18),
-          ],
+          ),
+        ),
+      );
+    }
 
-          // Disclaimer Medis
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.neutral100,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.neutral300),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      backgroundColor: _Palette.photoBg,
+      body: SkinlyBackOverlay(
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final maxH = c.maxHeight - SkinlyBackOverlay.contentTop(context);
+            return Stack(
               children: [
-                const Icon(Icons.health_and_safety_outlined, color: AppColors.neutral600, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Hasil ini bersifat estimasi dan bukan diagnosis medis. Konsultasikan ke dokter spesialis kulit untuk kondisi kulit tertentu.',
-                    style: AppTextStyles.caption.copyWith(
-                      color: AppColors.neutral600,
-                      height: 1.4,
-                    ),
-                  ),
+                Positioned.fill(child: _buildPhoto()),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _buildSheet(maxH),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 24),
-
-          // Tombol Hapus Riwayat
-          SkinlyButton(
-            text: 'Hapus Riwayat Ini',
-            variant: SkinlyButtonVariant.outline,
-            isLoading: _isDeleting,
-            icon: const Icon(Icons.delete_outline_rounded, size: 20, color: AppColors.error),
-            onPressed: _handleDelete,
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
 
-  Widget _buildRoutineSteps(List<RoutineStep> steps) {
-    if (steps.isEmpty) {
-      return Text(
-        'Tidak ada rutinitas spesifik.',
-        style: AppTextStyles.bodyMedium.copyWith(color: AppColors.neutral500),
+  Widget _buildPhoto() {
+    final path = _item?.imagePath;
+    if (path != null && path.isNotEmpty) {
+      return Image.network(
+        path,
+        fit: BoxFit.cover,
+        alignment: const Alignment(0, -0.35),
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, __, ___) => _placeholderPhoto(),
       );
     }
+    return _placeholderPhoto();
+  }
 
-    return Column(
-      children: List.generate(steps.length, (index) {
-        final step = steps[index];
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Row(
+  Widget _placeholderPhoto() {
+    return Container(
+      color: _Palette.photoBg,
+      alignment: const Alignment(0, -0.5),
+      child: const Icon(
+        Icons.face_retouching_natural_rounded,
+        size: 96,
+        color: AppColors.primaryDark,
+      ),
+    );
+  }
+
+  Widget _buildSheet(double maxH) {
+    final item = _item!;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final needsScroll = _sheetH >= maxH - 0.5;
+
+    return GestureDetector(
+      onVerticalDragStart: _onDragStart,
+      onVerticalDragUpdate: _onDragUpdate,
+      onVerticalDragEnd: _onDragEnd,
+      child: AnimatedContainer(
+        duration: _dragging ? Duration.zero : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        transform: Matrix4.translationValues(0, _dy, 0),
+        child: Container(
+          key: _sheetKey,
+          constraints: BoxConstraints(maxHeight: maxH),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(32)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 20,
+                offset: const Offset(0, -4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildHandle(),
+              Flexible(
+                child: SingleChildScrollView(
+                  physics: needsScroll
+                      ? const ClampingScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                  padding:
+                      EdgeInsets.fromLTRB(22, 4, 22, 24 + bottomInset),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Hasil Analisis',
+                              style: AppTextStyles.headlineMedium.copyWith(
+                                color: AppColors.textDark,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Hapus Riwayat',
+                            icon: const Icon(Icons.delete_outline_rounded,
+                                color: AppColors.error),
+                            onPressed: _isDeleting ? null : _handleDelete,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Temukan jenis kulit & perawatanmu. · '
+                        '${DateFormatter.formatShort(item.createdAt)}',
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      _buildProbabilityBars(item),
+                      const SizedBox(height: 24),
+                      _buildInfoCard(item),
+                      const SizedBox(height: 20),
+                      if (_config != null) ...[
+                        _buildTips(_config!),
+                        const SizedBox(height: 20),
+                      ],
+                      Center(
+                        child: _BluePill(
+                          label: 'Pelajari Lebih Lanjut',
+                          onTap: _openKnowledge,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHandle() {
+    return Semantics(
+      button: true,
+      label: 'Tarik atau ketuk untuk menaikkan atau menurunkan panel',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggleSheet,
+        child: SizedBox(
+          height: 30,
+          width: double.infinity,
+          child: Center(
+            child: Container(
+              width: 56,
+              height: 6,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD9D9D9),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProbabilityBars(ScanHistoryItem item) {
+    final probs = item.probabilities;
+
+    return AnimatedBuilder(
+      animation: _animController,
+      builder: (context, _) {
+        final t = Curves.easeOutCubic.transform(_animController.value);
+
+        return Column(
+          children: _bars.map((spec) {
+            final target = (probs[spec.key] ?? 0.0).clamp(0.0, 1.0);
+            final percent = (target * t * 100).round();
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 100,
+                    child: Text(
+                      spec.label,
+                      maxLines: 1,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.textDark,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: _RoundedBar(
+                      target: target,
+                      progress: t,
+                      color: spec.color,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    child: Text(
+                      '$percent%',
+                      textAlign: TextAlign.right,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.textDark,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+  }
+
+  Widget _buildInfoCard(ScanHistoryItem item) {
+    final label = item.skinTypeLabel.replaceFirst('Kulit ', '');
+    final english = _config?.badgeText ?? _capitalize(item.skinType);
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            color: _Palette.infoBlue,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryBackground,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.primary, width: 1.5),
+              Text(
+                'Jenis Kulitmu: $label ($english)',
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
-                alignment: Alignment.center,
-                child: Text(
-                  step.step.isNotEmpty ? step.step : '${index + 1}',
-                  style: AppTextStyles.caption.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryDark,
-                  ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                item.description,
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: Colors.white,
+                  fontSize: 10.5,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Positioned(
+          right: 8,
+          top: -20,
+          child: Image.asset(
+            'assets/images/tanda_seru.png',
+            width: 56,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTips(SkinTypeKnowledgeConfig cfg) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CustomPaint(painter: _StarPainter(_Palette.accentPink)),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Tips & Trick',
+              style: AppTextStyles.headlineSmall.copyWith(
+                color: AppColors.textDark,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _TipsCard(
+                  title: 'Rekomendasi',
+                  color: kDoCardColor,
+                  items: cfg.lakukan.take(3).toList(),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      step.name,
-                      style: AppTextStyles.bodyLarge.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                        fontSize: 15,
-                      ),
-                    ),
-                    if (step.detail.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        step.detail,
-                        style: AppTextStyles.bodyMedium.copyWith(
-                          color: AppColors.textSecondary,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ],
+                child: _TipsCard(
+                  title: 'Hindari',
+                  color: kAvoidCardColor,
+                  items: cfg.hindari.take(3).toList(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ═════════════════════════ Komponen kecil ═════════════════════════
+
+class _RoundedBar extends StatelessWidget {
+  final double target;
+  final double progress;
+  final Color color;
+
+  const _RoundedBar({
+    required this.target,
+    required this.progress,
+    required this.color,
+  });
+
+  static const double _height = 10;
+  static const double _minFill = 28;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        final full = c.maxWidth;
+        final fillWidth = target <= 0
+            ? 0.0
+            : math.max(target * full, _minFill).clamp(0.0, full).toDouble() *
+                progress;
+
+        return SizedBox(
+          height: _height,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: _Palette.track,
+                    borderRadius: BorderRadius.circular(_height / 2),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: fillWidth,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(_height / 2),
+                  ),
                 ),
               ),
             ],
           ),
         );
-      }),
+      },
     );
   }
+}
 
-  Widget _buildProbabilities(ScanHistoryItem item) {
-    final probs = item.probabilities;
-    final keys = ['normal', 'oily', 'dry', 'combination'];
-    final labels = {
-      'normal': 'Normal',
-      'oily': 'Berminyak',
-      'dry': 'Kering',
-      'combination': 'Kombinasi',
-    };
+class _TipsCard extends StatelessWidget {
+  final String title;
+  final Color color;
+  final List<String> items;
 
-    return Column(
-      children: keys.map((key) {
-        final val = (probs[key] ?? 0.0).clamp(0.0, 1.0);
-        final percent = (val * 100).round();
-        final color = _getSkinTypeColor(key);
+  const _TipsCard({
+    required this.title,
+    required this.color,
+    required this.items,
+  });
 
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: AppTextStyles.bodySmall.copyWith(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          ...items.map(
+                (item) => Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    labels[key] ?? key,
-                    style: AppTextStyles.caption.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Container(
+                      width: 4,
+                      height: 4,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
                     ),
                   ),
-                  Text(
-                    '$percent%',
-                    style: AppTextStyles.caption.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: color,
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      item,
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: Colors.white,
+                        fontSize: 10,
+                        height: 1.35,
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: val,
-                  minHeight: 8,
-                  backgroundColor: AppColors.neutral200,
-                  valueColor: AlwaysStoppedAnimation<Color>(color),
-                ),
-              ),
-            ],
+            ),
           ),
-        );
-      }).toList(),
+        ],
+      ),
     );
   }
+}
+
+class _BluePill extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _BluePill({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _Palette.infoBlue,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 28),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: AppTextStyles.bodySmall.copyWith(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StarPainter extends CustomPainter {
+  final Color color;
+  const _StarPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.width / 2;
+    final k = r * 0.18;
+    final path = Path()
+      ..moveTo(c.dx, c.dy - r)
+      ..quadraticBezierTo(c.dx + k, c.dy - k, c.dx + r, c.dy)
+      ..quadraticBezierTo(c.dx + k, c.dy + k, c.dx, c.dy + r)
+      ..quadraticBezierTo(c.dx - k, c.dy + k, c.dx - r, c.dy)
+      ..quadraticBezierTo(c.dx - k, c.dy - k, c.dx, c.dy - r)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _StarPainter old) => old.color != color;
 }

@@ -166,7 +166,8 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).user;
-    final firstName = (user?.name ?? '').trim().split(' ').first;
+    final rawName = (user?.username ?? user?.name ?? '').trim();
+    final displayName = rawName.isEmpty ? 'Teman Skinly' : rawName.split(' ').first;
     final lastScan = ref.watch(lastScanProvider).valueOrNull;
     final photoBytes = ref.watch(profilePhotoProvider);
     // Tinggi navbar melayang (otomatis). Konten berhenti tepat di atasnya,
@@ -196,7 +197,7 @@ class HomeScreen extends ConsumerWidget {
                   children: [
                     _Pad(
                       child: _Greeting(
-                        name: firstName.isEmpty ? 'Teman Skinly' : firstName,
+                        name: displayName,
                         // Avatar memakai nama lengkap yang sama dengan Profil.
                         avatarName: user?.name ?? 'Pengguna Skinly',
                         photoUrl: userPhotoUrl(user),
