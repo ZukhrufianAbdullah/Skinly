@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/date_formatter.dart';
@@ -295,11 +296,20 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen>
     );
   }
 
+  String? _imageUrl(String? path) {
+    if (path == null || path.isEmpty) return null;
+    final p = path.replaceAll('\\', '/');
+    if (p.startsWith('http://') || p.startsWith('https://')) return p;
+    if (p.startsWith('/')) return '${ApiClient.baseUrl}$p';
+    if (p.startsWith('uploads/')) return '${ApiClient.baseUrl}/$p';
+    return '${ApiClient.baseUrl}/uploads/$p';
+  }
+
   Widget _buildPhoto() {
-    final path = _item?.imagePath;
-    if (path != null && path.isNotEmpty) {
+    final imageUrl = _imageUrl(_item?.imagePath);
+    if (imageUrl != null) {
       return Image.network(
-        path,
+        imageUrl,
         fit: BoxFit.cover,
         alignment: const Alignment(0, -0.35),
         width: double.infinity,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/date_formatter.dart';
@@ -24,7 +25,7 @@ class _Palette {
   static const peachInk = Color(0xFF5A3B12);
 }
 
-/// Warna kartu per tipe kulit, mengikuti blok warna di desain.
+/// Warna kartu per tipe kulit.
 class _CardTone {
   final Color bg;
   final Color fg;
@@ -112,16 +113,25 @@ class _HistoryScreenState extends State<HistoryScreen> {
   _CardTone _toneFor(String type) {
     switch (type.toLowerCase()) {
       case 'dry':
-        return const _CardTone(_Palette.blue, Colors.white);
+        return const _CardTone(Color(0xFF5B8EE2), Colors.white); // biru
       case 'oily':
-        return const _CardTone(_Palette.teal, Colors.white);
-      case 'combination':
-        return const _CardTone(_Palette.pink, Colors.white);
+        return const _CardTone(Color(0xFF6BC8BE), Colors.white); // teal
       case 'normal':
-        return const _CardTone(_Palette.peach, _Palette.peachInk);
+        return const _CardTone(Color(0xFFA8CAFB), Colors.white); // biru muda
+      case 'combination':
+        return const _CardTone(Color(0xFFF4CE99), _Palette.peachInk); // peach
       default:
-        return const _CardTone(_Palette.blue, Colors.white);
+        return const _CardTone(Color(0xFF5B8EE2), Colors.white);
     }
+  }
+
+  String? _imageUrl(String? path) {
+    if (path == null || path.isEmpty) return null;
+    final p = path.replaceAll('\\', '/');
+    if (p.startsWith('http://') || p.startsWith('https://')) return p;
+    if (p.startsWith('/')) return '${ApiClient.baseUrl}$p';
+    if (p.startsWith('uploads/')) return '${ApiClient.baseUrl}/$p';
+    return '${ApiClient.baseUrl}/uploads/$p';
   }
 
   @override
@@ -284,6 +294,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   Widget _buildItem(ScanHistoryItem item, int index) {
     final tone = _toneFor(item.skinType);
+    final imageUrl = _imageUrl(item.imagePath);
 
     return Dismissible(
       key: Key(item.id),
@@ -353,7 +364,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 5),
                           decoration: BoxDecoration(
-                            color: tone.bg == _Palette.pink
+                            color: tone.bg == const Color(0xFFF4CE99)
                                 ? Colors.white
                                 : _Palette.pink,
                             borderRadius: BorderRadius.circular(14),
@@ -363,7 +374,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             style: _text(
                               10,
                               FontWeight.w600,
-                              tone.bg == _Palette.pink
+                              tone.bg == const Color(0xFFF4CE99)
                                   ? _Palette.pink
                                   : Colors.white,
                             ),
@@ -379,8 +390,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       color: Colors.white.withOpacity(0.28),
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    child: Icon(Icons.face_retouching_natural_rounded,
-                        color: tone.fg, size: 28),
+                    clipBehavior: Clip.antiAlias,
+                    child: imageUrl != null
+                        ? Image.network(
+                            imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Icon(
+                              Icons.face_retouching_natural_rounded,
+                              color: tone.fg,
+                              size: 28,
+                            ),
+                          )
+                        : Icon(
+                            Icons.face_retouching_natural_rounded,
+                            color: tone.fg,
+                            size: 28,
+                          ),
                   ),
                   IconButton(
                     icon: Icon(Icons.delete_outline_rounded,

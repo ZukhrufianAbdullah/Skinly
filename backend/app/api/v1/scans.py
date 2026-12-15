@@ -205,7 +205,7 @@ async def upload_scan_image(
     async with aiofiles.open(filepath, "wb") as f:
         await f.write(contents)
 
-    return {"image_path": filepath, "filename": filename}
+    return {"image_path": f"/uploads/{filename}", "filename": filename}
 
 
 # ============================================================
