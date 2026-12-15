@@ -1,3 +1,4 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -38,10 +39,164 @@ class ScanScreen extends StatefulWidget {
   State<ScanScreen> createState() => _ScanScreenState();
 }
 
-class _ScanScreenState extends State<ScanScreen> {
+class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
   final _picker = ImagePicker();
   final _repo = ScanRepository();
   bool _isLoading = false;
+
+  List<CameraDescription> _cameras = const [];
+  CameraController? _cameraController;
+  int _selectedCameraIndex = 0;
+  bool _isInitializingCamera = false;
+  bool _isCapturing = false;
+  String? _cameraError;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (!kIsWeb) {
+      _initCamera();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cameraController?.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final controller = _cameraController;
+    if (controller == null || !controller.value.isInitialized) return;
+    if (state == AppLifecycleState.inactive) {
+      controller.dispose();
+      _cameraController = null;
+    } else if (state == AppLifecycleState.resumed) {
+      if (_cameras.isNotEmpty) {
+        _startCameraController(_cameras[_selectedCameraIndex]);
+      }
+    }
+  }
+
+  Future<void> _initCamera() async {
+    if (_isInitializingCamera) return;
+    setState(() {
+      _isInitializingCamera = true;
+      _cameraError = null;
+    });
+
+    try {
+      final status = await Permission.camera.request();
+      if (!status.isGranted) {
+        if (mounted) {
+          setState(() {
+            _isInitializingCamera = false;
+            _cameraError = 'Izin kamera belum diberikan.';
+          });
+          _showPermissionDenied('kamera');
+        }
+        return;
+      }
+
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _isInitializingCamera = false;
+            _cameraError = 'Kamera tidak ditemukan pada perangkat ini.';
+          });
+        }
+        return;
+      }
+
+      // Utamakan kamera depan untuk foto wajah.
+      final frontIndex = cameras.indexWhere(
+        (c) => c.lensDirection == CameraLensDirection.front,
+      );
+      _cameras = cameras;
+      _selectedCameraIndex = frontIndex != -1 ? frontIndex : 0;
+
+      await _startCameraController(_cameras[_selectedCameraIndex]);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isInitializingCamera = false;
+          _cameraError = 'Gagal membuka kamera: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _startCameraController(CameraDescription camera) async {
+    final previous = _cameraController;
+    _cameraController = null;
+    await previous?.dispose();
+
+    final controller = CameraController(
+      camera,
+      ResolutionPreset.high,
+      enableAudio: false,
+      imageFormatGroup: ImageFormatGroup.jpeg,
+    );
+
+    try {
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _cameraController = controller;
+        _isInitializingCamera = false;
+        _cameraError = null;
+      });
+    } catch (e) {
+      await controller.dispose();
+      if (mounted) {
+        setState(() {
+          _isInitializingCamera = false;
+          _cameraError = 'Gagal memulai pratinjau kamera.';
+        });
+      }
+    }
+  }
+
+  Future<void> _switchCamera() async {
+    if (_cameras.length < 2 || _isInitializingCamera || _isCapturing) return;
+    setState(() => _isInitializingCamera = true);
+    _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras.length;
+    await _startCameraController(_cameras[_selectedCameraIndex]);
+  }
+
+  Future<void> _capturePhoto() async {
+    if (_isLoading || _isCapturing) return;
+
+    final controller = _cameraController;
+    if (!kIsWeb && controller != null && controller.value.isInitialized) {
+      setState(() => _isCapturing = true);
+      try {
+        final file = await controller.takePicture();
+        if (mounted) {
+          await _analyzeImage(file);
+        }
+      } catch (e) {
+        if (mounted) {
+          _showPhotoRejectedDialog('Gagal mengambil foto: $e');
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isCapturing = false);
+        }
+      }
+      return;
+    }
+
+    // Fallback (web atau jika kamera internal belum siap)
+    await _pickFromCamera();
+  }
 
   Future<void> _pickFromCamera() async {
     // Di web, izin kamera dikelola browser sendiri.
@@ -196,7 +351,9 @@ class _ScanScreenState extends State<ScanScreen> {
         Builder(
           builder: (ctx) => _pillButton('Ambil Foto Ulang', () {
             Navigator.pop(ctx);
-            _pickFromCamera();
+            if (_cameraController == null && !kIsWeb) {
+              _initCamera();
+            }
           }),
         ),
       ],
@@ -264,8 +421,45 @@ class _ScanScreenState extends State<ScanScreen> {
 
   static const _cameraBg = Color(0xFF0B1418);
 
-  // Latar layar penuh: gradasi gelap kehijauan dengan ikon wajah samar.
+  // Latar layar penuh: pratinjau kamera langsung (fallback gradasi gelap jika belum siap).
   Widget _buildPreview() {
+    final controller = _cameraController;
+    if (controller != null && controller.value.isInitialized) {
+      final previewSize = controller.value.previewSize;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          if (previewSize != null)
+            FittedBox(
+              fit: BoxFit.cover,
+              child: SizedBox(
+                width: previewSize.height,
+                height: previewSize.width,
+                child: CameraPreview(controller),
+              ),
+            )
+          else
+            CameraPreview(controller),
+          // Scrim tipis di atas & bawah agar teks & tombol tetap jelas terbaca
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.black.withOpacity(0.45),
+                  Colors.transparent,
+                  Colors.transparent,
+                  Colors.black.withOpacity(0.60),
+                ],
+                stops: const [0.0, 0.2, 0.72, 1.0],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -275,11 +469,29 @@ class _ScanScreenState extends State<ScanScreen> {
         ),
       ),
       child: Center(
-        child: Icon(
-          Icons.face_retouching_natural_rounded,
-          size: 150,
-          color: Colors.white.withOpacity(0.07),
-        ),
+        child: _isInitializingCamera
+            ? const CircularProgressIndicator(color: _Palette.teal)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.face_retouching_natural_rounded,
+                    size: 150,
+                    color: Colors.white.withOpacity(0.07),
+                  ),
+                  if (_cameraError != null) ...[
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 32),
+                      child: Text(
+                        _cameraError!,
+                        textAlign: TextAlign.center,
+                        style: _text(12, FontWeight.w500, Colors.white70),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
       ),
     );
   }
@@ -311,7 +523,26 @@ class _ScanScreenState extends State<ScanScreen> {
               style: _text(16, FontWeight.w700, Colors.white),
             ),
           ),
-          const SizedBox(width: 38),
+          if (_cameras.length > 1)
+            InkWell(
+              onTap: _switchCamera,
+              customBorder: const CircleBorder(),
+              child: Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withOpacity(0.22),
+                ),
+                child: const Icon(
+                  Icons.cameraswitch_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+            )
+          else
+            const SizedBox(width: 38),
         ],
       ),
     );
@@ -388,11 +619,11 @@ class _ScanScreenState extends State<ScanScreen> {
             onTap: _isLoading ? null : _pickFromGallery,
           ),
 
-          // Tombol utama: ambil foto
+          // Tombol utama: ambil foto langsung dari kamera dalam aplikasi
           Tooltip(
             message: 'Ambil foto',
             child: GestureDetector(
-              onTap: _isLoading ? null : _pickFromCamera,
+              onTap: (_isLoading || _isCapturing) ? null : _capturePhoto,
               child: Container(
                 width: 70,
                 height: 70,
